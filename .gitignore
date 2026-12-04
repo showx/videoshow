@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+
+# 训练产物
+models/runs/
+models/*.pt
+models/*.onnx
+/yolo*.pt
+/runs/
+
+# 数据（原始数据不入库）
+data/frames/
+data/pool/
+data/dataset/
+
+# 上传的视频与分析结果
+outputs/

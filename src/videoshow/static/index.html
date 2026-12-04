@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VideoShow 视频缺陷检测</title>
+<style>
+  :root { --ok: #1a9c5b; --ng: #d93025; --line: #dfe3e8; --muted: #6b7280; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #1f2937; background: #f6f7f9; }
+  header { padding: 28px 24px 16px; border-bottom: 1px solid var(--line); background: #fff; }
+  header h1 { margin: 0 0 4px; font-size: 24px; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 960px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  .banner { padding: 12px 16px; border-radius: 8px; background: #fff7e6; border: 1px solid #ffd591; color: #874d00; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  button { padding: 10px 22px; border: 0; border-radius: 8px; background: #1f6feb; color: #fff; font-size: 15px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .status { margin: 12px 0 0; color: var(--muted); min-height: 1.5em; }
+  .status.error { color: var(--ng); }
+  .hidden { display: none !important; }
+  .verdict { display: inline-block; padding: 6px 16px; border-radius: 999px; font-size: 22px; font-weight: 700; color: #fff; }
+  .verdict.ok { background: var(--ok); }
+  .verdict.ng { background: var(--ng); }
+  .stats { color: var(--muted); margin-top: 8px; }
+  video { width: 100%; max-height: 540px; margin-top: 16px; border-radius: 8px; background: #000; }
+  table { width: 100%; margin-top: 16px; border-collapse: collapse; }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 14px; }
+  td.jump { color: #1f6feb; text-decoration: underline; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>VideoShow 视频缺陷检测</h1>
+  <p>上传商品视频，检测划痕、破损、缺件等外观缺陷</p>
+</header>
+<main>
+  <div id="model-warning" class="banner hidden"></div>
+
+  <form id="form" class="card">
+    <div class="row">
+      <input type="file" id="file" accept="video/*" required>
+      <button id="submit" type="submit">开始分析</button>
+    </div>
+    <p id="status" class="status"></p>
+  </form>
+
+  <section id="result" class="card hidden">
+    <span id="verdict" class="verdict"></span>
+    <div id="stats" class="stats"></div>
+    <video id="video" controls></video>
+    <table id="defects">
+      <thead>
+        <tr><th>缺陷类型</th><th>平均置信度</th><th>首次出现</th><th>最后出现</th><th>检出帧数</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const LABELS = { scratch: "划痕", damage: "破损", missing_part: "缺件" };
+const seconds = (frame, fps) => (frame / fps).toFixed(1) + " 秒";
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const file = $("file").files[0];
+  if (!file) return;
+
+  $("submit").disabled = true;
+  $("result").classList.add("hidden");
+  const status = $("status");
+  status.className = "status";
+  status.textContent = "正在分析，请勿关闭页面…";
+
+  const body = new FormData();
+  body.append("file", file);
+  try {
+    const response = await fetch("/api/analyze", { method: "POST", body });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail);
+
+    const ok = data.verdict === "OK";
+    $("verdict").textContent = ok ? "合格" : "不合格";
+    $("verdict").className = "verdict " + (ok ? "ok" : "ng");
+    $("stats").textContent = `共 ${data.frame_count} 帧，分析 ${data.analyzed_frames} 帧，`
+      + `发现 ${data.defects.length} 处缺陷（${Object.entries(data.class_counts).map(([k, v]) => (LABELS[k] || k) + " " + v).join("，") || "无"}）`;
+    $("video").src = data.video_url;
+
+    const rows = $("defects").querySelector("tbody");
+    rows.innerHTML = "";
+    for (const d of data.defects) {
+      const row = document.createElement("tr");
+      row.innerHTML = `<td>${LABELS[d.cls_name] || d.cls_name}</td><td>${(d.confidence * 100).toFixed(1)}%</td>`
+        + `<td class="jump">${seconds(d.first_frame, data.fps)}</td><td>${seconds(d.last_frame, data.fps)}</td><td>${d.hits}</td>`;
+      row.querySelector(".jump").onclick = () => { $("video").currentTime = d.first_frame / data.fps; };
+      rows.appendChild(row);
+    }
+    $("result").classList.remove("hidden");
+    status.textContent = "分析完成";
+  } catch (error) {
+    status.className = "status error";
+    status.textContent = "分析失败：" + error.message;
+  } finally {
+    $("submit").disabled = false;
+  }
+});
+
+fetch("/api/health").then((r) => r.json()).then((health) => {
+  if (!health.model_ready) {
+    $("model-warning").textContent = "尚未配置检测模型，暂时无法分析。训练完成后将权重放到 " + health.model_path;
+    $("model-warning").classList.remove("hidden");
+  }
+});
+</script>
+</body>
+</html>

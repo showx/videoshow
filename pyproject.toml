@@ -1,0 +1,31 @@
+[project]
+name = "videoshow"
+version = "0.1.0"
+description = "Video-based product appearance defect detection (scratch, damage, missing part)"
+requires-python = ">=3.11"
+dependencies = [
+    "ultralytics>=8.4",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+videoshow-train = "videoshow.train:main"
+videoshow-predict = "videoshow.predict:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+videoshow = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
