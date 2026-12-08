@@ -1,31 +1,38 @@
-# VideoShow
+<div align="center">
+  <img src="docs/images/logo.svg" alt="VideoShow" width="360">
 
-[![CI](https://github.com/showx/videoshow/actions/workflows/ci.yml/badge.svg)](https://github.com/showx/videoshow/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/downloads/)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+  <p><strong>基于视频的商品外观缺陷检测系统</strong></p>
 
-[English](README.en.md) | **简体中文** | [更新日志](CHANGELOG.md)
+  <p>上传一段商品视频，自动检出划痕、破损和缺件，给出整段视频的合格判定（OK / NG），并为每处缺陷保留可复核的证据。</p>
 
-VideoShow 是一个基于视频的商品外观缺陷检测系统。上传一段商品视频，系统会自动检测其中的划痕、破损和缺件，并给出整段视频的合格判定（OK / NG）。
+  [![CI](https://github.com/showx/videoshow/actions/workflows/ci.yml/badge.svg)](https://github.com/showx/videoshow/actions/workflows/ci.yml)
+  [![Python](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/downloads/)
+  [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://astral.sh/ruff)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+  [![GitHub stars](https://img.shields.io/github/stars/showx/videoshow?style=flat)](https://github.com/showx/videoshow/stargazers)
+
+  <p>
+    <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="#训练模型">训练模型</a> · <a href="#接口">HTTP 接口</a> · <a href="#docker-部署">Docker 部署</a>
+  </p>
+</div>
+
+![VideoShow 分析结果界面](docs/images/screenshot-result.png)
+
+<p align="center"><sub>截图中的视频和检测模型是演示用的合成数据，仅用于展示界面。</sub></p>
 
 > **项目状态**：项目处于早期阶段。数据、训练、视频分析和网页上传的流程已经可以运行，但仓库中还没有用真实数据训练出的模型，需要按照[训练模型](#训练模型)自行准备数据并训练。
 
 ## 目录
 
-- [特性](#特性)
-- [工作方式](#工作方式)
-- [环境要求](#环境要求)
-- [安装](#安装)
-- [快速开始](#快速开始)
-- [训练模型](#训练模型)
-- [视频分析](#视频分析)
-- [Docker 部署](#docker-部署)
-- [使用限制](#使用限制)
-- [常见问题](#常见问题)
-- [开发与贡献](#开发与贡献)
-- [项目结构](#项目结构)
-- [许可证](#许可证)
+| | |
+|---|---|
+| [特性](#特性) | [工作方式](#工作方式) |
+| [界面预览](#界面预览) | [环境要求](#环境要求) |
+| [安装](#安装) | [快速开始](#快速开始) |
+| [训练模型](#训练模型) | [视频分析](#视频分析) |
+| [Docker 部署](#docker-部署) | [使用限制](#使用限制) |
+| [常见问题](#常见问题) | [开发与贡献](#开发与贡献) |
+| [项目结构](#项目结构) | [许可证](#许可证) |
 
 ## 特性
 
@@ -59,6 +66,22 @@ flowchart LR
 | `scratch` | 划痕 |
 | `damage` | 破损 |
 | `missing_part` | 缺件 |
+
+## 界面预览
+
+截图中的视频和检测模型是演示用的合成数据，仅用于展示界面。
+
+**上传视频**：拖入或选择视频，点击“开始分析”。
+
+![上传视频](docs/images/screenshot-upload.png)
+
+**合格 OK**：没有确认的缺陷。
+
+![合格的检测结果](docs/images/screenshot-ok.png)
+
+**接口文档**：启动服务后访问 `/docs`，可以直接在页面上调用接口。
+
+![Swagger 接口文档](docs/images/screenshot-api.png)
 
 ## 环境要求
 
@@ -276,6 +299,9 @@ curl -X POST http://127.0.0.1:8000/api/analyze \
 curl http://127.0.0.1:8000/api/results/3f9c2a7b1d4e
 ```
 
+<details>
+<summary>返回结果示例与字段说明</summary>
+
 分析完成后的返回结果：
 
 ```json
@@ -321,6 +347,8 @@ curl http://127.0.0.1:8000/api/results/3f9c2a7b1d4e
 | `defects[].box` | 置信度最高的一帧中的位置，格式为 `[x1, y1, x2, y2]` 像素坐标 |
 | `defects[].evidence` | 证据截图的文件名，通过 `/results/{result_id}/{evidence}` 获取 |
 | `class_counts` | 各类确认缺陷的数量 |
+
+</details>
 
 可能出现的错误响应：
 
@@ -453,6 +481,7 @@ videoshow/
 │   ├── app.py              网页后端接口
 │   └── static/index.html   网页界面
 ├── tests/                  单元测试
+├── docs/images/            README 中使用的 Logo 和截图
 ├── Dockerfile              网页服务的 Docker 镜像
 ├── .github/workflows/ci.yml  CI：在 Python 3.11 和 3.12 上执行 lint 和测试
 └── CHANGELOG.md            更新日志

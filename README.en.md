@@ -1,31 +1,38 @@
-# VideoShow
+<div align="center">
+  <img src="docs/images/logo.svg" alt="VideoShow" width="360">
 
-[![CI](https://github.com/showx/videoshow/actions/workflows/ci.yml/badge.svg)](https://github.com/showx/videoshow/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/downloads/)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+  <p><strong>Video-based detection of defects on product appearance</strong></p>
 
-**English** | [简体中文](README.md) | [Changelog](CHANGELOG.md) (中文)
+  <p>Upload a product video. VideoShow detects scratches, damage, and missing parts, returns a pass/fail verdict for the whole video (OK / NG), and keeps evidence that can be reviewed for every defect.</p>
 
-VideoShow is a video-based system for detecting defects on the appearance of products. Upload a product video. The system detects scratches, damage, and missing parts, and returns a pass/fail verdict for the whole video (OK / NG).
+  [![CI](https://github.com/showx/videoshow/actions/workflows/ci.yml/badge.svg)](https://github.com/showx/videoshow/actions/workflows/ci.yml)
+  [![Python](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/downloads/)
+  [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+  [![GitHub stars](https://img.shields.io/github/stars/showx/videoshow?style=flat)](https://github.com/showx/videoshow/stargazers)
+
+  <p>
+    <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="#training-a-model">Training</a> · <a href="#api">HTTP API</a> · <a href="#docker-deployment">Docker</a>
+  </p>
+</div>
+
+![The VideoShow web app showing the result of an analysis](docs/images/screenshot-result.png)
+
+<p align="center"><sub>The video and the detection model in the screenshots are synthetic data made for this demo. They only show the interface.</sub></p>
 
 > **Project status**: This project is at an early stage. The pipeline for data preparation, training, video analysis, and web-based upload works end to end, but the repository does not include a model trained on real data. You need to prepare your own data and train a model as described in [Training a model](#training-a-model).
 
 ## Contents
 
-- [Features](#features)
-- [How it works](#how-it-works)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Quick start](#quick-start)
-- [Training a model](#training-a-model)
-- [Analyzing videos](#analyzing-videos)
-- [Docker deployment](#docker-deployment)
-- [Limitations](#limitations)
-- [FAQ](#faq)
-- [Development and contributing](#development-and-contributing)
-- [Project layout](#project-layout)
-- [License](#license)
+| | |
+|---|---|
+| [Features](#features) | [How it works](#how-it-works) |
+| [Screenshots](#screenshots) | [Requirements](#requirements) |
+| [Installation](#installation) | [Quick start](#quick-start) |
+| [Training a model](#training-a-model) | [Analyzing videos](#analyzing-videos) |
+| [Docker deployment](#docker-deployment) | [Limitations](#limitations) |
+| [FAQ](#faq) | [Development and contributing](#development-and-contributing) |
+| [Project layout](#project-layout) | [License](#license) |
 
 ## Features
 
@@ -59,6 +66,22 @@ The defect classes are defined in [configs/data.yaml](configs/data.yaml):
 | `scratch` | Scratch |
 | `damage` | Damage |
 | `missing_part` | Missing part |
+
+## Screenshots
+
+The video and the detection model in the screenshots are synthetic data made for this demo. They only show the interface.
+
+**Upload a video**: drop in or select a video and click "开始分析" (Start analysis).
+
+![Uploading a video](docs/images/screenshot-upload.png)
+
+**Pass OK**: no defect is confirmed.
+
+![The result of an analysis without defects](docs/images/screenshot-ok.png)
+
+**API documentation**: open `/docs` after starting the service to call the API from the page.
+
+![The Swagger UI](docs/images/screenshot-api.png)
 
 ## Requirements
 
@@ -277,6 +300,9 @@ curl -X POST http://127.0.0.1:8000/api/analyze \
 curl http://127.0.0.1:8000/api/results/3f9c2a7b1d4e
 ```
 
+<details>
+<summary>Example result and field descriptions</summary>
+
 The result returned once the analysis is done:
 
 ```json
@@ -322,6 +348,8 @@ The result returned once the analysis is done:
 | `defects[].box` | The position in the frame with the highest confidence, as `[x1, y1, x2, y2]` in pixels |
 | `defects[].evidence` | The file name of the evidence crop. It is available at `/results/{result_id}/{evidence}` |
 | `class_counts` | The number of confirmed defects per class |
+
+</details>
 
 Possible error responses:
 
@@ -454,6 +482,7 @@ videoshow/
 │   ├── app.py              Web API
 │   └── static/index.html   Web interface
 ├── tests/                  Unit tests
+├── docs/images/            Logo and screenshots used in the README
 ├── Dockerfile              Docker image of the web service
 ├── .github/workflows/ci.yml  CI: lint and tests on Python 3.11 and 3.12
 └── CHANGELOG.md            Changelog (中文)
