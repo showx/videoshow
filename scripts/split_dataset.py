@@ -37,7 +37,7 @@ def split_groups(group_ids, ratios=SPLIT_RATIOS, seed=0) -> dict[str, list[str]]
     n_val = max(1, round(n * ratios["val"]))
     if n_train + n_val >= n:  # 保证 test 至少有一段视频
         n_train = n - n_val - 1
-    return {"train": ids[:n_train], "val": ids[n_train:n_train + n_val], "test": ids[n_train + n_val:]}
+    return {"train": ids[:n_train], "val": ids[n_train : n_train + n_val], "test": ids[n_train + n_val :]}
 
 
 def main() -> None:
@@ -53,8 +53,7 @@ def main() -> None:
     missing = [p.name for p in images if not (labels_dir / f"{p.stem}.txt").is_file()]
     if missing:
         raise SystemExit(
-            f"有 {len(missing)} 张图片缺少标注文件，例如 {missing[:3]}。"
-            "无缺陷的图片也需要一个空的 txt 文件。"
+            f"有 {len(missing)} 张图片缺少标注文件，例如 {missing[:3]}。无缺陷的图片也需要一个空的 txt 文件。"
         )
 
     groups: dict[str, list[Path]] = {}
@@ -83,8 +82,10 @@ def main() -> None:
                 if not classes:
                     counts["<无缺陷>"] += 1
         distribution[split] = counts
-        print(f"{split}: {len(video_ids)} 段视频，{sum(len(groups[v]) for v in video_ids)} 张图片，"
-              f"缺陷分布 {dict(counts)}")
+        print(
+            f"{split}: {len(video_ids)} 段视频，{sum(len(groups[v]) for v in video_ids)} 张图片，"
+            f"缺陷分布 {dict(counts)}"
+        )
 
     for split in ("val", "test"):
         absent = [c for c in names.values() if not distribution[split][c]]

@@ -110,13 +110,28 @@ def test_tracker_is_reset_at_the_first_frame_of_each_video(tmp_path):
     assert progress == [(1, 3), (2, 3), (3, 3)]
 
 
+def test_tracker_can_be_imported():
+    # ByteTrack 依赖 lap，它缺失时视频分析会在运行中报 No module named 'lap'
+    import lap  # noqa: F401
+    import ultralytics.trackers.byte_tracker  # noqa: F401
+
+
 def test_evidence_is_cropped_around_the_defect(tmp_path):
     frame = np.zeros((80, 100, 3), dtype=np.uint8)
     frame[10:30, 10:30] = 255
     video = write_video(tmp_path / "clip.mp4", [frame] * 5, (100, 80))
 
-    defect = Defect(track_id=1, cls_id=0, cls_name="scratch", hits=5, first_frame=0, last_frame=4,
-                    best_frame=2, confidence=0.9, box=[10, 10, 30, 30])
+    defect = Defect(
+        track_id=1,
+        cls_id=0,
+        cls_name="scratch",
+        hits=5,
+        first_frame=0,
+        last_frame=4,
+        best_frame=2,
+        confidence=0.9,
+        box=[10, 10, 30, 30],
+    )
     save_evidence(video, [defect], tmp_path / "evidence")
 
     crop = cv2.imread(str(tmp_path / "evidence" / "defect_1.jpg"))

@@ -1,17 +1,56 @@
 # VideoShow
 
-English | [简体中文](README.md)
+[![CI](https://github.com/showx/videoshow/actions/workflows/ci.yml/badge.svg)](https://github.com/showx/videoshow/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/downloads/)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Video-based product appearance defect detection. Upload a product video to detect scratches, damage, and missing parts, and get a pass/fail verdict for the whole video.
+**English** | [简体中文](README.md) | [Changelog](CHANGELOG.md) (中文)
 
-> This project is at an early stage. The pipeline for data preparation, training, video analysis, and web-based upload works end to end, but there is no model trained on real data yet. You need to prepare your own data and train a model as described below.
+VideoShow is a video-based system for detecting defects on the appearance of products. Upload a product video. The system detects scratches, damage, and missing parts, and returns a pass/fail verdict for the whole video (OK / NG).
+
+> **Project status**: This project is at an early stage. The pipeline for data preparation, training, video analysis, and web-based upload works end to end, but the repository does not include a model trained on real data. You need to prepare your own data and train a model as described in [Training a model](#training-a-model).
+
+## Contents
+
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Training a model](#training-a-model)
+- [Analyzing videos](#analyzing-videos)
+- [Docker deployment](#docker-deployment)
+- [Limitations](#limitations)
+- [FAQ](#faq)
+- [Development and contributing](#development-and-contributing)
+- [Project layout](#project-layout)
+- [License](#license)
+
+## Features
+
+- **Video-level detection**: defects are detected and tracked frame by frame, and multi-frame confirmation filters out isolated false detections. The output is a pass/fail verdict for the whole video.
+- **Reviewable results**: besides the verdict, you get a video with bounding boxes and, for each defect, its class, confidence, time range, and an evidence crop.
+- **Several ways to use it**: through the web app, the HTTP API, or the command line.
+- **A complete data toolchain**: scripts for extracting frames from videos, validating annotations, and splitting the dataset by video.
+- **Evaluation focused on misses**: recall, precision, miss rate, and false alarm rate for each class.
 
 ## How it works
 
+```mermaid
+flowchart LR
+    V[Product video] --> D[Frame detection<br>YOLO]
+    D --> T[Tracking<br>ByteTrack]
+    T --> M[Multi-frame confirmation<br>at least 3 frames]
+    M --> Q{Confirmed defect found}
+    Q -- Yes --> N[Fail NG]
+    Q -- No --> O[Pass OK]
+```
+
 - **Detection**: a YOLO model detects defects frame by frame.
 - **Tracking**: ByteTrack links detections of the same defect across frames into one track.
-- **Multi-frame confirmation**: a defect is counted only if it is detected in at least 3 frames, which filters out isolated false detections.
-- **Verdict**: the video is judged as failing if at least one defect is confirmed, and passing otherwise.
+- **Multi-frame confirmation**: a defect is counted only if it is detected in at least 3 frames, which filters out isolated false detections. The number of frames can be changed with `min_hits`.
+- **Verdict**: the video is judged as failing (NG) if at least one defect is confirmed, and passing (OK) otherwise.
 
 The defect classes are defined in [configs/data.yaml](configs/data.yaml):
 
@@ -23,13 +62,18 @@ The defect classes are defined in [configs/data.yaml](configs/data.yaml):
 
 ## Requirements
 
-- Python 3.11 or newer
-- An NVIDIA GPU for training. Inference also works on the CPU.
-- [ffmpeg](https://ffmpeg.org/download.html) on your PATH, used to produce annotated videos that browsers can play
+| Dependency | Description |
+|---|---|
+| Python | 3.11 or newer |
+| NVIDIA GPU | Needed for training. Inference also works on the CPU |
+| [ffmpeg](https://ffmpeg.org/download.html) | Must be on your PATH. It produces annotated videos that browsers can play |
 
 ## Installation
 
 ```bash
+git clone https://github.com/showx/videoshow.git
+cd videoshow
+
 python -m venv .venv
 .venv\Scripts\activate            # Windows
 # source .venv/bin/activate       # Linux / macOS
@@ -48,25 +92,57 @@ Check that the GPU is available:
 python -c "import torch; print(torch.cuda.is_available())"
 ```
 
-## Preparing data
+## Quick start
 
-### 1. Record videos
+You need a trained model. The default path is `models/best.pt`. If you do not have one yet, complete the steps in [Training a model](#training-a-model) first.
+
+```bash
+uvicorn videoshow.app:app
+```
+
+Open http://127.0.0.1:8000 , drop in or select a video, and click "开始分析" (Start analysis). The page shows the progress. Once the analysis finishes, it shows the verdict, the video with bounding boxes, and the details of each defect. See [Web app](#web-app) for more information.
+
+To analyze local images or videos without the web app, use the command line:
+
+```bash
+videoshow-predict --model models/best.pt --source <image, video, or directory> --out outputs/predict
+```
+
+## Training a model
+
+These are the steps of the training workflow. Each step has its own section below.
+
+```text
+Record videos -> Extract frames -> Annotate -> Check labels -> Split dataset -> Train -> Evaluate
+```
+
+Run all commands from the project root. By default the data goes into the `data/` directory. Nothing in that directory is committed to Git.
+
+### Record videos
 
 Record under lighting, angles, and backgrounds that match real use. Do not use underscores in video file names, for example `cam0001.mp4`, because the file name is used to group the data.
 
-### 2. Extract frames
+### Extract frames
 
 ```bash
 python scripts/extract_frames.py --source <video directory> --out data/frames --fps 2
 ```
 
-By default, 2 frames are extracted per second of video. Use `--fps` to change the rate, `--max-frames` to limit the frames per video, and `--min-sharpness` to set the sharpness threshold (default 100). Frames below the threshold are discarded as blurry. Set it to 0 to disable the filter. The output images are named `<video name>_<frame number>.jpg`.
+| Option | Default | Description |
+|---|---|---|
+| `--source` | required | A video file or a directory of videos |
+| `--out` | `data/frames` | Output directory |
+| `--fps` | `2` | Frames to extract per second |
+| `--max-frames` | no limit | Maximum number of frames to extract per video |
+| `--min-sharpness` | `100` | Sharpness threshold. Frames below it are discarded as blurry. Set it to `0` to disable the filter |
 
-### 3. Annotate
+The output images are named `<video name>_<frame number>.jpg`.
 
-Annotate the images with a tool that supports the YOLO format, such as [X-AnyLabeling](https://github.com/CVHub520/X-AnyLabeling). Use the same class order as `configs/data.yaml`, then place the files like this:
+### Annotate
 
-```
+Annotate the images with a tool that supports the YOLO format, such as [X-AnyLabeling](https://github.com/CVHub520/X-AnyLabeling). The class order must match [configs/data.yaml](configs/data.yaml). Then place the files like this:
+
+```text
 data/pool/
 ├── images/
 │   └── <video name>_<frame number>.jpg
@@ -74,7 +150,7 @@ data/pool/
     └── <video name>_<frame number>.txt
 ```
 
-Images without defects also go into `images/`, each with an empty txt file. The split script stops with an error if a label file is missing.
+Images without defects also go into `images/`, each with an empty txt file. The check and split scripts stop with an error if a label file is missing.
 
 The first dataset has to be annotated by hand. Once an initial model is trained, you can use it to produce draft labels for new images and correct them in the annotation tool:
 
@@ -84,25 +160,42 @@ videoshow-predict --model models/best.pt --source data/frames --out data/autolab
 
 Each output txt file has the same name as its image. Every line has the format `class center_x center_y width height confidence`. The last column can be ignored when importing into the annotation tool.
 
+### Check labels
+
 Once the labels are done, check the data before splitting and training. This catches wrong class ids, out-of-range coordinates, and missing label files early:
 
 ```bash
 python scripts/check_labels.py
 ```
 
-The script reports the number of images, boxes per class, the share of images without defects, and image sizes. It warns about boxes that extend past the image edge, boxes that are too small, and classes that appear in only a few videos. The exit code is 1 when there are errors and 0 otherwise.
+The script reports the number of images, boxes per class, the share of images without defects, and image sizes. It also reports two kinds of problems:
 
-### 4. Split the dataset
+- **Errors** (exit code 1): missing or extra label files, images or labels that cannot be read, lines with too few fields, class ids that are not in the configuration, and coordinates outside 0~1.
+- **Warnings** (do not change the exit code): boxes that extend past the image edge, boxes that are too small, classes with no samples or that appear in fewer than 3 videos, and large differences in image size.
+
+| Option | Default | Description |
+|---|---|---|
+| `--pool` | `data/pool` | Directory of the annotated data |
+| `--config` | `configs/data.yaml` | Class configuration |
+
+### Split the dataset
 
 ```bash
 python scripts/split_dataset.py
 ```
 
-The data is grouped by video and split into training, validation, and test sets with a 7:2:1 ratio. The output goes to `data/dataset/`. All frames from one video end up in the same set, so near-identical frames never appear in both the training and validation sets and inflate the evaluation results.
+The data is grouped by video and split into training, validation, and test sets with a 7:2:1 ratio. The output goes to `data/dataset/`. All frames from one video end up in the same set, so near-identical frames never appear in both the training and validation sets and inflate the evaluation results. At least 3 videos are required.
 
 The script prints the class distribution of each set. It warns you if the validation or test set has no samples of a class. In that case, record more videos of that class.
 
-## Training
+| Option | Default | Description |
+|---|---|---|
+| `--pool` | `data/pool` | Directory of the annotated data |
+| `--out` | `data/dataset` | Output directory of the dataset |
+| `--config` | `configs/data.yaml` | Class configuration |
+| `--seed` | `0` | Random seed used for the split |
+
+### Training
 
 ```bash
 videoshow-train --name defect
@@ -124,15 +217,21 @@ Results are saved in `models/runs/<name>/`. Copy the best weights to the locatio
 cp models/runs/defect/weights/best.pt models/best.pt
 ```
 
-## Evaluation
+### Evaluation
 
 ```bash
 videoshow-evaluate --model models/best.pt --split test
 ```
 
-This reports recall, precision, miss rate, and false alarm rate for each class on the test set, plus the overall mAP. The metrics are taken at the confidence threshold that maximizes F1. The miss rate is the number to watch. If it is high for a class, add more training data for that class.
+| Option | Default | Description |
+|---|---|---|
+| `--model` | required | Trained weights file |
+| `--data` | `configs/data.yaml` | Dataset configuration |
+| `--split` | `test` | Dataset to evaluate on, `val` or `test` |
 
-Use `--split val` to evaluate on the validation set instead. Plots such as the confusion matrix and the precision-recall curves are saved in `models/runs/evaluate-<split>/`.
+This reports recall, precision, miss rate, and false alarm rate for each class on the chosen dataset, plus the overall mAP. The metrics are taken at the confidence threshold that maximizes F1. The miss rate is 1 minus recall, and the false alarm rate is 1 minus precision.
+
+The miss rate is the number to watch. If it is high for a class, add more training data for that class. Plots such as the confusion matrix and the precision-recall curves are saved in `models/runs/evaluate-<split>/`.
 
 ## Analyzing videos
 
@@ -142,18 +241,97 @@ Use `--split val` to evaluate on the validation set instead. Plots such as the c
 uvicorn videoshow.app:app
 ```
 
-Open http://127.0.0.1:8000 , drop in or select a video, and click "开始分析" (Start analysis). The page shows the verdict, the video with bounding boxes, and for each defect its class, confidence, time range, and an evidence crop. Clicking a defect seeks the video to that moment. You can adjust the confidence threshold and the number of confirming frames on the page. Previous analyses are listed below.
+Open http://127.0.0.1:8000 , drop in or select a video, and click "开始分析" (Start analysis). MP4, MOV, AVI, MKV, WebM, and M4V are supported.
+
+Once the analysis finishes, the page shows:
+
+- **The verdict**, together with the video duration, the number of analyzed frames, and the number of defects.
+- **The video with bounding boxes**.
+- **The defect list**: for each defect, its class, confidence, time range, and an evidence crop. Clicking a defect seeks the video to that moment.
+
+The "检测参数" (Detection parameters) panel lets you adjust the confidence threshold and the number of confirming frames. Previous analyses are listed at the bottom of the page and can be opened again.
 
 Videos are analyzed in the background and the page shows the progress. One video is analyzed at a time. The others wait in a queue.
 
 ### API
 
-| Method | Path | Description |
-|---|---|---|
-| `GET` | `/api/health` | Whether the model is ready, and the default parameters |
-| `POST` | `/api/analyze` | Upload a video (form field `file`, optional `conf` and `min_hits`). Returns 202 and a `result_id` immediately |
-| `GET` | `/api/results` | Past analyses |
-| `GET` | `/api/results/{result_id}` | Job status and result. `status` is `pending`, `running`, `done`, or `error` |
+The interactive API documentation (Swagger UI) is available at http://127.0.0.1:8000/docs .
+
+| Method | Path | Description | Successful response |
+|---|---|---|---|
+| `GET` | `/api/health` | The service version, whether the model is ready, and the default parameters | `200` |
+| `POST` | `/api/analyze` | Upload a video and submit an analysis job. Form fields: `file` (required), `conf`, `min_hits` (optional) | `202` with a `result_id` |
+| `GET` | `/api/results` | Previous analyses | `200` |
+| `GET` | `/api/results/{result_id}` | Job status. Once the analysis finishes, the complete result | `200` |
+| `GET` | `/results/{result_id}/{file}` | The annotated video `annotated.mp4` or an evidence crop `defect_<number>.jpg` | The file |
+
+Analysis is asynchronous. The request returns a `result_id` immediately. Poll `GET /api/results/{result_id}` afterwards. `status` is `pending`, `running`, `done`, or `error`.
+
+```bash
+# Submit a video
+curl -X POST http://127.0.0.1:8000/api/analyze \
+     -F "file=@cam0001.mp4" -F "conf=0.25" -F "min_hits=3"
+# {"result_id": "3f9c2a7b1d4e", "status": "pending"}
+
+# Get the status and the result
+curl http://127.0.0.1:8000/api/results/3f9c2a7b1d4e
+```
+
+The result returned once the analysis is done:
+
+```json
+{
+  "result_id": "3f9c2a7b1d4e",
+  "filename": "cam0001.mp4",
+  "created_at": "2026-12-08T14:30:00",
+  "model": "best.pt",
+  "conf": 0.25,
+  "min_hits": 3,
+  "video_url": "/results/3f9c2a7b1d4e/annotated.mp4",
+  "verdict": "NG",
+  "frame_count": 300,
+  "analyzed_frames": 300,
+  "fps": 30.0,
+  "defects": [
+    {
+      "track_id": 1,
+      "cls_id": 0,
+      "cls_name": "scratch",
+      "hits": 12,
+      "first_frame": 45,
+      "last_frame": 71,
+      "best_frame": 60,
+      "confidence": 0.81,
+      "box": [412.5, 180.2, 505.3, 236.7],
+      "evidence": "defect_1.jpg"
+    }
+  ],
+  "class_counts": { "scratch": 1 },
+  "status": "done"
+}
+```
+
+| Field | Description |
+|---|---|
+| `verdict` | The pass/fail verdict, `OK` or `NG` |
+| `defects` | The list of confirmed defects |
+| `defects[].cls_name` | The class of the defect |
+| `defects[].confidence` | The average confidence of the defect over all frames in which it was detected |
+| `defects[].hits` | The number of frames in which the defect was detected |
+| `defects[].first_frame` / `last_frame` | The frame index of the first and the last frame in which the defect appears |
+| `defects[].box` | The position in the frame with the highest confidence, as `[x1, y1, x2, y2]` in pixels |
+| `defects[].evidence` | The file name of the evidence crop. It is available at `/results/{result_id}/{evidence}` |
+| `class_counts` | The number of confirmed defects per class |
+
+Possible error responses:
+
+| Status code | Reason |
+|---|---|
+| `400` | The video format is not supported, or `conf` or `min_hits` is out of range |
+| `404` | The result does not exist, or the requested file does not exist |
+| `429` | Too many videos are waiting in the queue |
+| `413` | The video exceeds the size limit set by `max_upload_mb` |
+| `503` | No detection model is configured |
 
 ### Command line
 
@@ -161,7 +339,16 @@ Videos are analyzed in the background and the page shows the progress. One video
 videoshow-predict --model models/best.pt --source <image, video, or directory> --out outputs/predict
 ```
 
-For images, it writes annotated images. For videos, it writes an annotated video and a JSON file with the same name. `--conf` sets the confidence threshold, `--min-hits` sets how many frames a defect must be detected in to be confirmed, and `--labels` writes label files for images.
+| Option | Default | Description |
+|---|---|---|
+| `--model` | required | Trained weights file |
+| `--source` | required | An image, a video, or a directory of them |
+| `--out` | `outputs/predict` | Output directory |
+| `--conf` | `0.25` | Confidence threshold. Detections below it are ignored |
+| `--min-hits` | `3` | Minimum number of frames a defect must be detected in to be confirmed |
+| `--labels` | off | Write label files in the YOLO format for images |
+
+For images, it writes annotated images. For videos, it writes an annotated video and a JSON file with the same name. The JSON file contains the same `verdict`, `fps`, `defects`, and other fields as the API result.
 
 ### Configuration
 
@@ -175,33 +362,110 @@ The default parameters of the web app are in [configs/app.yaml](configs/app.yaml
 | `min_hits` | `3` | Minimum number of frames a defect must be detected in to be confirmed |
 | `frame_step` | `1` | Analyze every n-th frame. Raise it to speed up long videos |
 | `max_results` | `200` | Maximum number of results to keep. The oldest are deleted beyond it. `0` keeps everything |
+| `max_upload_mb` | `500` | Maximum size of an uploaded video in MB. The API returns `413` beyond it. `0` means no limit |
 
-## Running the tests
+## Docker deployment
+
+The image includes the CPU build of PyTorch and ffmpeg, so the web app runs on machines without Python or a GPU.
 
 ```bash
-pytest
-ruff check .
+# Build the image
+docker build -t videoshow .
+
+# Run the service. best.pt must be in the model directory beforehand
+docker run -d --name videoshow -p 8000:8000 \
+     -v <model directory>:/app/models:ro \
+     -v videoshow-outputs:/app/outputs \
+     videoshow
 ```
+
+Then open http://127.0.0.1:8000 .
+
+| Mount point | Description |
+|---|---|
+| `/app/models` | Directory with the model weights. The service reads `best.pt` from it by default. Mount it read-only |
+| `/app/outputs` | Where results are stored. With a named volume, the results survive when the container is recreated |
+| `/app/configs/app.yaml` | Optional. Mount your own configuration file to change the default parameters |
+
+By default the image runs inference on the CPU. To use a GPU, switch to the CUDA build of PyTorch as described in the comments in the [Dockerfile](Dockerfile).
+
+## Limitations
+
+- The web app has no login or access control. Deploy it on an intranet or in another trusted network.
+- One video is analyzed at a time, and at most 4 videos can wait in the queue.
+- The verdict rule is fixed: at least one confirmed defect means a fail. Different rules based on class, count, or size of defects are not supported yet.
+
+## FAQ
+
+**The web app shows that no model is configured, or the API returns `503`**
+
+No model file was found at the configured path. [Train a model](#training-a-model) and copy the weights to `models/best.pt`. You can also change `model` in [configs/app.yaml](configs/app.yaml) to point to an existing weights file.
+
+**`torch.cuda.is_available()` returns `False`**
+
+The CPU-only build of PyTorch is installed. Reinstall the CUDA build with the command in [Installation](#installation).
+
+**The analysis fails with a message that ffmpeg was not found**
+
+Install [ffmpeg](https://ffmpeg.org/download.html) and add it to your PATH, then restart the service.
+
+**Submitting a video fails with a message that too many videos are waiting**
+
+Wait until the queued videos have been analyzed, then submit again.
+
+**Frame extraction warns that a file name contains an underscore**
+
+The underscore in a file name separates the video name from the frame number. Remove the underscores from the video file name and extract the frames again.
+
+**Splitting the dataset fails with a message that label files are missing**
+
+Images without defects also need an empty txt file. Create a label file with the same name as each image.
+
+## Development and contributing
+
+The project is linted and formatted with [Ruff](https://docs.astral.sh/ruff/) and tested with pytest. Before you submit a change, make sure all these checks pass:
+
+```bash
+ruff format --check .
+ruff check .
+pytest
+```
+
+If the formatting check fails, run `ruff format .` to fix it.
+
+Contributions through pull requests are welcome. Create a branch from the latest `master` branch and describe what your pull request changes and why. GitHub Actions runs these checks on Python 3.11 and 3.12 for every push to `master` and for every pull request.
 
 ## Project layout
 
+```text
+videoshow/
+├── configs/
+│   ├── data.yaml           Class definitions and dataset paths
+│   └── app.yaml            Default parameters of the web app
+├── scripts/
+│   ├── extract_frames.py   Extract frames from videos and drop blurry ones
+│   ├── check_labels.py     Validate labels before training
+│   └── split_dataset.py    Split the dataset by video
+├── src/videoshow/
+│   ├── analyzer.py         Video analysis: detection, tracking, multi-frame confirmation, evidence crops
+│   ├── train.py            Training entry point
+│   ├── evaluate.py         Evaluation entry point: miss rate and false alarm rate per class
+│   ├── predict.py          Inference entry point
+│   ├── app.py              Web API
+│   └── static/index.html   Web interface
+├── tests/                  Unit tests
+├── Dockerfile              Docker image of the web service
+├── .github/workflows/ci.yml  CI: lint and tests on Python 3.11 and 3.12
+└── CHANGELOG.md            Changelog (中文)
 ```
-configs/
-  data.yaml           Class definitions and dataset paths
-  app.yaml            Default parameters of the web app
-scripts/
-  extract_frames.py   Extract frames from videos and drop blurry ones
-  check_labels.py     Validate labels before training
-  split_dataset.py    Split the dataset by video
-src/videoshow/
-  analyzer.py         Video analysis: detection, tracking, multi-frame confirmation, evidence crops
-  train.py            Training entry point
-  evaluate.py         Evaluation entry point: miss rate and false alarm rate per class
-  predict.py          Inference entry point
-  app.py              Web API
-  static/index.html   Web interface
-tests/                Unit tests
-```
+
+After installation, these command line tools are available:
+
+| Command | Description |
+|---|---|
+| `videoshow-train` | Train a model |
+| `videoshow-evaluate` | Evaluate a model |
+| `videoshow-predict` | Detect defects in images, videos, or directories |
 
 ## License
 

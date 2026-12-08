@@ -10,6 +10,7 @@ import threading
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import yaml
@@ -20,11 +21,22 @@ from fastapi.staticfiles import StaticFiles
 from videoshow.analyzer import VideoAnalyzer
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def package_version() -> str:
+    """已安装时取 pyproject.toml 中的版本号，否则返回 unknown。"""
+    try:
+        return version("videoshow")
+    except PackageNotFoundError:
+        return "unknown"
+
+
 VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
 RESULT_ID = re.compile(r"[0-9a-f]{12}")
 RESULT_FILE = re.compile(r"(annotated\.mp4|defect_\d+\.jpg)")
 HISTORY_LIMIT = 50
 MAX_PENDING = 4  # 等待分析的任务上限，超过则拒绝新的上传
+UPLOAD_CHUNK = 1024 * 1024  # 分块写入上传的视频，超过大小上限时可以及时停止
 logger = logging.getLogger("videoshow")
 
 
@@ -36,6 +48,7 @@ class Settings:
     min_hits: int = 3
     frame_step: int = 1
     max_results: int = 200
+    max_upload_mb: int = 500  # 上传视频的大小上限，0 表示不限制
 
     def __post_init__(self):
         object.__setattr__(self, "model_path", Path(self.model_path))
@@ -52,6 +65,7 @@ class Settings:
             min_hits=int(cfg.get("min_hits", 3)),
             frame_step=int(cfg.get("frame_step", 1)),
             max_results=int(cfg.get("max_results", 200)),
+            max_upload_mb=int(cfg.get("max_upload_mb", 500)),
         )
 
 
@@ -67,7 +81,11 @@ class Job:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.load()
-    app = FastAPI(title="VideoShow")
+    app = FastAPI(
+        title="VideoShow",
+        description="上传商品视频，检测划痕、破损、缺件，并给出整段视频的合格判定。",
+        version=package_version(),
+    )
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
     analyzer = None
@@ -101,14 +119,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/health")
     def health() -> dict:
-        shown_path = (settings.model_path.relative_to(ROOT) if settings.model_path.is_relative_to(ROOT)
-                      else settings.model_path)
         return {
+            "version": package_version(),
             "model_ready": settings.model_path.is_file(),
-            "model_path": str(shown_path),
+            "model_path": shown_model_path(),
             "conf": settings.conf,
             "min_hits": settings.min_hits,
         }
+
+    def shown_model_path() -> str:
+        """模型路径。位于项目目录内时显示为相对路径，否则显示绝对路径。"""
+        if settings.model_path.is_relative_to(ROOT):
+            return str(settings.model_path.relative_to(ROOT))
+        return str(settings.model_path)
 
     def prune_results() -> None:
         """删除超出保留数量的最旧结果，避免分析结果占满磁盘。max_results 为 0 时不限制。"""
@@ -122,7 +145,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except OSError:
                 continue
         results.sort()
-        for _, directory in results[:-settings.max_results]:
+        for _, directory in results[: -settings.max_results]:
             shutil.rmtree(directory, ignore_errors=True)
 
     def run_job(result_id: str, source: Path, filename: str, conf: float, min_hits: int) -> None:
@@ -139,8 +162,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 model = get_analyzer()
                 model.conf = conf
                 model.min_hits = min_hits
-                result = model.analyze(source, out_path=result_dir / "annotated.mp4",
-                                       evidence_dir=result_dir, progress=on_progress)
+                result = model.analyze(
+                    source, out_path=result_dir / "annotated.mp4", evidence_dir=result_dir, progress=on_progress
+                )
             data = {
                 "result_id": result_id,
                 "filename": filename,
@@ -151,9 +175,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "video_url": f"/results/{result_id}/annotated.mp4",
                 **result.to_dict(),
             }
-            (result_dir / "result.json").write_text(
-                json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
+            (result_dir / "result.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             prune_results()
         except Exception as e:
             logger.exception("视频分析失败: %s", result_id)
@@ -168,8 +190,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     del jobs[result_id]
 
     @app.post("/api/analyze", status_code=202)
-    def analyze(file: UploadFile = File(...), conf: float | None = Form(None),
-                min_hits: int | None = Form(None)) -> dict:
+    async def analyze(
+        file: UploadFile = File(...), conf: float | None = Form(None), min_hits: int | None = Form(None)
+    ) -> dict:
         ext = Path(file.filename or "").suffix.lower()
         if ext not in VIDEO_EXTS:
             raise HTTPException(400, f"不支持的视频格式: {ext or '未知'}")
@@ -178,7 +201,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if min_hits is not None and min_hits < 1:
             raise HTTPException(400, "确认帧数必须大于 0")
         if not settings.model_path.is_file():
-            raise HTTPException(503, f"尚未配置检测模型，请先训练模型并放到 {settings.model_path}")
+            raise HTTPException(503, f"尚未配置检测模型，请先训练模型并放到 {shown_model_path()}")
         with jobs_lock:
             pending = sum(job.status == "pending" for job in jobs.values())
             if pending >= MAX_PENDING:
@@ -191,7 +214,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         source = result_dir / f"source{ext}"
         try:
             with source.open("wb") as f:
-                shutil.copyfileobj(file.file, f)
+                remaining = settings.max_upload_mb * 1024 * 1024
+                while chunk := await file.read(UPLOAD_CHUNK):
+                    remaining -= len(chunk)
+                    if settings.max_upload_mb > 0 and remaining < 0:
+                        raise HTTPException(413, f"视频超过大小上限 {settings.max_upload_mb} MB")
+                    f.write(chunk)
         except Exception:
             # 上传中断：撤销已登记的任务
             shutil.rmtree(result_dir, ignore_errors=True)
@@ -200,9 +228,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise
 
         threading.Thread(
-            target=run_job, args=(result_id, source, file.filename or source.name,
-                                  conf if conf is not None else settings.conf,
-                                  min_hits if min_hits is not None else settings.min_hits),
+            target=run_job,
+            args=(
+                result_id,
+                source,
+                file.filename or source.name,
+                conf if conf is not None else settings.conf,
+                min_hits if min_hits is not None else settings.min_hits,
+            ),
             daemon=True,
         ).start()
         return {"result_id": result_id, "status": "pending"}
@@ -212,15 +245,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         results = []
         if settings.output_dir.is_dir():
             for path in settings.output_dir.glob("*/result.json"):
-                data = json.loads(path.read_text(encoding="utf-8"))
-                results.append({
-                    "result_id": data["result_id"],
-                    "filename": data["filename"],
-                    "created_at": data["created_at"],
-                    "verdict": data["verdict"],
-                    "defect_count": len(data["defects"]),
-                    "class_counts": data["class_counts"],
-                })
+                try:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    results.append(
+                        {
+                            "result_id": data["result_id"],
+                            "filename": data["filename"],
+                            "created_at": data["created_at"],
+                            "verdict": data["verdict"],
+                            "defect_count": len(data["defects"]),
+                            "class_counts": data["class_counts"],
+                        }
+                    )
+                except (OSError, ValueError, KeyError, TypeError):
+                    # 结果可能正在被清理、result.json 损坏或内容不完整；跳过它，不让整条历史记录都无法读取
+                    continue
         results.sort(key=lambda r: r["created_at"], reverse=True)
         return results[:HISTORY_LIMIT]
 
@@ -228,8 +267,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def get_result(result_id: str) -> dict:
         with jobs_lock:
             job = jobs.get(result_id)
-            state = ({"result_id": result_id, "status": job.status, "frame": job.frame,
-                      "frame_count": job.frame_count, "error": job.error} if job else None)
+            state = (
+                {
+                    "result_id": result_id,
+                    "status": job.status,
+                    "frame": job.frame,
+                    "frame_count": job.frame_count,
+                    "error": job.error,
+                }
+                if job
+                else None
+            )
         return state if state else {**read_result(result_id), "status": "done"}
 
     @app.get("/results/{result_id}/{name}")

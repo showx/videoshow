@@ -19,8 +19,10 @@ def main() -> None:
 
     data = resolve_data_yaml(args.data)
     project = Path(__file__).resolve().parents[2] / "models" / "runs"
-    metrics = YOLO(args.model).val(data=str(data), split=args.split, plots=True,
-                                   project=str(project), name=f"evaluate-{args.split}")
+    # exist_ok=True：重新评估时覆盖上一次的图表，而不是不断新建 evaluate-test-2、evaluate-test-3 等目录
+    metrics = YOLO(args.model).val(
+        data=str(data), split=args.split, plots=True, project=str(project), name=f"evaluate-{args.split}", exist_ok=True
+    )
 
     # 各项指标取自使 F1 最高的置信度阈值。按类别的指标数组只包含有标注样本的类别，
     # ap_class_index 给出数组中每个位置对应的类别编号。

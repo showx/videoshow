@@ -15,9 +15,7 @@ def resolve_data_yaml(data_yaml: Path) -> Path:
     cfg = yaml.safe_load(data_yaml.read_text(encoding="utf-8"))
     root = (data_yaml.parent / cfg["path"]).resolve()
     if not root.is_dir():
-        raise FileNotFoundError(
-            f"数据集目录不存在: {root}。请先运行 scripts/split_dataset.py 生成数据集。"
-        )
+        raise FileNotFoundError(f"数据集目录不存在: {root}。请先运行 scripts/split_dataset.py 生成数据集。")
     cfg["path"] = str(root)
     resolved = root / "data.yaml"
     resolved.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding="utf-8")
@@ -39,8 +37,15 @@ def main() -> None:
     model = YOLO(args.model)
     # 相对路径会被 Ultralytics 放到它自己的 runs 目录下，这里用绝对路径固定到项目的 models/runs
     project = Path(__file__).resolve().parents[2] / "models" / "runs"
-    model.train(data=str(data), epochs=args.epochs, imgsz=args.imgsz, batch=args.batch,
-                device=args.device, project=str(project), name=args.name)
+    model.train(
+        data=str(data),
+        epochs=args.epochs,
+        imgsz=args.imgsz,
+        batch=args.batch,
+        device=args.device,
+        project=str(project),
+        name=args.name,
+    )
     print(f"训练完成，最优权重: {model.trainer.best}")
 
 

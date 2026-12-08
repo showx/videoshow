@@ -1,0 +1,15 @@
+.git
+.github
+.venv
+.ruff_cache
+.pytest_cache
+.screenshots
+**/__pycache__
+**/*.egg-info
+*.pt
+data/
+models/
+outputs/
+tests/
+Dockerfile
+.dockerignore

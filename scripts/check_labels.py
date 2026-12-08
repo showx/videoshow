@@ -116,22 +116,24 @@ def check_pool(pool: Path, names: dict[int, str]) -> Report:
 
     videos = {p.stem.split("_", 1)[0] for p in images}
     negative_ratio = negative_images / checked if checked else 0
-    summary.append(f"图片 {checked} 张，来自 {len(videos)} 段视频；标注框 {box_count} 个；"
-                   f"无缺陷图片占 {negative_ratio:.1%}")
+    summary.append(
+        f"图片 {checked} 张，来自 {len(videos)} 段视频；标注框 {box_count} 个；无缺陷图片占 {negative_ratio:.1%}"
+    )
     summary.append("各类标注框: " + " · ".join(f"{name} {class_boxes[cls]}" for cls, name in names.items()))
     summary.append("图片尺寸: " + "，".join(f"{size}（{count} 张）" for size, count in sizes.most_common()))
 
     if edge_overflow:
         report.warnings.append(f"{edge_overflow} 个标注框超出图片边缘，训练时会被截断")
     if tiny_boxes:
-        report.warnings.append(f"{tiny_boxes} 个标注框的边长不足 {TINY_BOX_PIXELS} 像素，"
-                               "缩小到训练尺寸后可能难以检出")
+        report.warnings.append(f"{tiny_boxes} 个标注框的边长不足 {TINY_BOX_PIXELS} 像素，缩小到训练尺寸后可能难以检出")
     for cls, name in names.items():
         if not class_boxes[cls]:
             report.warnings.append(f"类别 {name} 没有任何标注")
         elif len(videos_with_class[cls]) < MIN_VIDEOS_PER_CLASS:
-            report.warnings.append(f"类别 {name} 只出现在 {len(videos_with_class[cls])} 段视频中，"
-                                   f"少于 {MIN_VIDEOS_PER_CLASS} 段时划分数据集后会有某个数据集缺少该类别")
+            report.warnings.append(
+                f"类别 {name} 只出现在 {len(videos_with_class[cls])} 段视频中，"
+                f"少于 {MIN_VIDEOS_PER_CLASS} 段时划分数据集后会有某个数据集缺少该类别"
+            )
     areas = [int(size.split("x")[0]) * int(size.split("x")[1]) for size in sizes]
     if len(sizes) > 1 and max(areas) > 2 * min(areas):
         report.warnings.append("图片尺寸相差超过 2 倍，小图上的缺陷缩小到训练尺寸后可能无法辨认")

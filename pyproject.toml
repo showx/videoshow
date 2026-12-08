@@ -2,15 +2,32 @@
 name = "videoshow"
 version = "0.1.0"
 description = "Video-based product appearance defect detection (scratch, damage, missing part)"
+readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
+authors = [{ name = "shengsheng" }]
+keywords = ["defect-detection", "quality-inspection", "video-analysis", "yolo", "ultralytics"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Manufacturing",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
 dependencies = [
     "ultralytics>=8.4",
+    # ByteTrack 的线性分配依赖 lap，ultralytics 不会自动安装它
+    "lap>=0.5.12",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "python-multipart>=0.0.9",
     "pillow>=10",
 ]
+
+[project.urls]
+Homepage = "https://github.com/showx/videoshow"
+Issues = "https://github.com/showx/videoshow/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.9"]

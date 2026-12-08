@@ -20,8 +20,9 @@ def sharpness(frame) -> float:
     return cv2.Laplacian(gray, cv2.CV_64F).var()
 
 
-def extract_video(video: Path, out_dir: Path, fps: float, max_frames: int | None,
-                  min_sharpness: float = 100.0) -> tuple[int, int]:
+def extract_video(
+    video: Path, out_dir: Path, fps: float, max_frames: int | None, min_sharpness: float = 100.0
+) -> tuple[int, int]:
     """抽取画面，返回 (保存的帧数, 因模糊被丢弃的帧数)。"""
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
@@ -61,14 +62,22 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("data/frames"), help="输出目录")
     parser.add_argument("--fps", type=float, default=2.0, help="每秒抽取的帧数")
     parser.add_argument("--max-frames", type=int, help="每个视频最多抽取的帧数")
-    parser.add_argument("--min-sharpness", type=float, default=100.0,
-                        help="画面清晰度下限，低于该值的模糊画面会被丢弃，设为 0 表示不过滤")
+    parser.add_argument(
+        "--min-sharpness",
+        type=float,
+        default=100.0,
+        help="画面清晰度下限，低于该值的模糊画面会被丢弃，设为 0 表示不过滤",
+    )
     args = parser.parse_args()
 
     if args.source.is_dir():
         videos = sorted(p for p in args.source.iterdir() if p.suffix.lower() in VIDEO_EXTS)
-    else:
+        if not videos:
+            raise SystemExit(f"{args.source} 中没有视频文件")
+    elif args.source.is_file():
         videos = [args.source]
+    else:
+        raise SystemExit(f"找不到视频文件或目录: {args.source}")
 
     for video in videos:
         if "_" in video.stem:

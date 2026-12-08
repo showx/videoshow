@@ -20,20 +20,20 @@ class Defect:
     track_id: int
     cls_id: int
     cls_name: str
-    hits: int          # 被检出的帧数
+    hits: int  # 被检出的帧数
     first_frame: int
     last_frame: int
-    best_frame: int    # 置信度最高的一帧，证据截图取自这一帧
+    best_frame: int  # 置信度最高的一帧，证据截图取自这一帧
     confidence: float  # 命中帧的平均置信度
-    box: list[float]   # 置信度最高一帧中的位置 [x1, y1, x2, y2]
+    box: list[float]  # 置信度最高一帧中的位置 [x1, y1, x2, y2]
     evidence: str | None = None  # 证据截图的文件名，未生成时为 None
 
 
 @dataclass
 class VideoResult:
-    verdict: str                  # "OK" 或 "NG"
-    frame_count: int              # 视频总帧数
-    analyzed_frames: int          # 实际送入模型的帧数
+    verdict: str  # "OK" 或 "NG"
+    frame_count: int  # 视频总帧数
+    analyzed_frames: int  # 实际送入模型的帧数
     fps: float
     defects: list[Defect]
     class_counts: dict[str, int]  # 各类确认缺陷的数量
@@ -92,12 +92,29 @@ class _VideoWriter:
         self.path = path
         self._proc = subprocess.Popen(
             [
-                ffmpeg, "-y", "-loglevel", "error",
-                "-f", "rawvideo", "-pix_fmt", "bgr24",
-                "-s", f"{width}x{height}", "-r", str(fps), "-i", "-",
+                ffmpeg,
+                "-y",
+                "-loglevel",
+                "error",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "bgr24",
+                "-s",
+                f"{width}x{height}",
+                "-r",
+                str(fps),
+                "-i",
+                "-",
                 # libx264 要求偶数宽高，不足处补边
-                "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                "-vf",
+                "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
                 str(path),
             ],
             stdin=subprocess.PIPE,
@@ -118,8 +135,9 @@ class _VideoWriter:
 
 
 class VideoAnalyzer:
-    def __init__(self, model, conf: float = 0.25, min_hits: int = 3, frame_step: int = 1,
-                 tracker: str = "bytetrack.yaml"):
+    def __init__(
+        self, model, conf: float = 0.25, min_hits: int = 3, frame_step: int = 1, tracker: str = "bytetrack.yaml"
+    ):
         self.model = YOLO(model)
         self.conf = conf
         self.min_hits = min_hits
@@ -156,8 +174,9 @@ class VideoAnalyzer:
                     continue
 
                 # 每段视频的第一帧不带 persist，让跟踪器清空上一段视频留下的轨迹和编号
-                results = self.model.track(frame, persist=frame_idx > 0, conf=self.conf,
-                                           tracker=self.tracker, verbose=False)
+                results = self.model.track(
+                    frame, persist=frame_idx > 0, conf=self.conf, tracker=self.tracker, verbose=False
+                )
                 aggregator.update(frame_idx, _to_detections(results[0]))
                 analyzed_frames += 1
                 if progress:

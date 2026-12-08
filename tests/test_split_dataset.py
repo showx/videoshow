@@ -46,8 +46,9 @@ def test_frames_of_one_video_never_span_two_splits(tmp_path, monkeypatch, capsys
     make_pool(pool)
     config = tmp_path / "data.yaml"
     config.write_text("names: {0: scratch}\n")
-    monkeypatch.setattr(sys, "argv", ["split_dataset.py", "--pool", str(pool), "--out", str(out),
-                                      "--config", str(config)])
+    monkeypatch.setattr(
+        sys, "argv", ["split_dataset.py", "--pool", str(pool), "--out", str(out), "--config", str(config)]
+    )
 
     split_dataset.main()
 

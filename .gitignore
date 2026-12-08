@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
 *.egg-info/
 build/
 dist/
@@ -17,6 +18,7 @@ models/*.onnx
 # 数据（原始数据不入库）
 data/frames/
 data/pool/
+data/autolabel/
 data/dataset/
 
 # 上传的视频与分析结果

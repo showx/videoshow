@@ -1,5 +1,7 @@
 import threading
 import time
+import tomllib
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -45,6 +47,27 @@ def test_history_is_empty_before_any_analysis(client):
     assert client.get("/api/results").json() == []
 
 
+def test_history_skips_results_that_cannot_be_read(tmp_path):
+    output_dir = tmp_path / "outputs"
+    result_id = "a" * 12
+    (output_dir / result_id).mkdir(parents=True)
+    (output_dir / result_id / "result.json").write_text("{not json", encoding="utf-8")  # 损坏的结果
+    incomplete = output_dir / ("b" * 12) / "result.json"  # 内容不完整的结果
+    incomplete.parent.mkdir()
+    incomplete.write_text('{"result_id": "bbbbbbbbbbbb"}', encoding="utf-8")
+    settings = Settings(model_path=tmp_path / "best.pt", output_dir=output_dir)
+
+    assert TestClient(create_app(settings)).get("/api/results").json() == []
+
+
+def test_health_reports_the_version_declared_in_pyproject(client):
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    expected = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"]
+
+    assert client.get("/api/health").json()["version"] == expected
+    assert client.get("/openapi.json").json()["info"]["version"] == expected
+
+
 class FakeAnalyzer:
     """替代真实的 VideoAnalyzer：按 script 报告进度、抛出异常或返回结果。"""
 
@@ -60,9 +83,14 @@ class FakeAnalyzer:
         if FakeAnalyzer.script.get("error") is not None:
             raise FakeAnalyzer.script["error"]
         progress(2, 2)
-        return VideoResult(verdict="NG", frame_count=2, analyzed_frames=2, fps=30.0,
-                           defects=[Defect(1, 0, "scratch", 2, 0, 1, 1, 0.9, [0, 0, 1, 1])],
-                           class_counts={"scratch": 1})
+        return VideoResult(
+            verdict="NG",
+            frame_count=2,
+            analyzed_frames=2,
+            fps=30.0,
+            defects=[Defect(1, 0, "scratch", 2, 0, 1, 1, 0.9, [0, 0, 1, 1])],
+            class_counts={"scratch": 1},
+        )
 
 
 @pytest.fixture
@@ -155,11 +183,27 @@ def test_oldest_results_are_deleted_beyond_the_limit(tmp_path, monkeypatch):
 
 
 def test_upload_of_unreadable_stream_is_cleaned_up(ready_client, monkeypatch):
-    def broken_copy(*args):
+    def broken_read(self, size=-1):
         raise OSError("broken")
 
-    monkeypatch.setattr("videoshow.app.shutil.copyfileobj", broken_copy)
+    # 请求中的上传对象是 Starlette 的 UploadFile，替换它的 read 模拟上传中断
+    monkeypatch.setattr("starlette.datastructures.UploadFile.read", broken_read)
     with pytest.raises(OSError):  # 测试客户端会把服务端的异常直接抛出来
         ready_client.post("/api/analyze", files={"file": ("clip.mp4", b"video")})
     assert not list(ready_client.output_dir.iterdir())
     assert ready_client.get("/api/results/000000000000").status_code == 404
+
+
+def test_upload_over_the_size_limit_is_rejected_and_leaves_nothing(tmp_path, monkeypatch):
+    (tmp_path / "best.pt").touch()
+    FakeAnalyzer.script = {}
+    monkeypatch.setattr("videoshow.app.VideoAnalyzer", FakeAnalyzer)
+    settings = Settings(model_path=tmp_path / "best.pt", output_dir=tmp_path / "outputs", max_upload_mb=1)
+    client = TestClient(create_app(settings))
+
+    too_large = client.post("/api/analyze", files={"file": ("clip.mp4", b"x" * (1024 * 1024 + 1))})
+
+    assert too_large.status_code == 413
+    assert "1 MB" in too_large.json()["detail"]
+    assert not list(settings.output_dir.iterdir())  # 被拒绝的上传不留下任何文件
+    assert client.post("/api/analyze", files={"file": ("clip.mp4", b"x" * (1024 * 1024))}).status_code == 202
