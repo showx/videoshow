@@ -3,117 +3,370 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VideoShow 视频缺陷检测</title>
+<title>VideoShow 商品外观缺陷检测</title>
 <style>
-  :root { --ok: #1a9c5b; --ng: #d93025; --line: #dfe3e8; --muted: #6b7280; }
+  :root {
+    --primary: #2563eb; --primary-dark: #1d4ed8;
+    --ok: #15803d; --ok-bg: #f0fdf4; --ok-line: #86efac;
+    --ng: #dc2626; --ng-bg: #fef2f2; --ng-line: #fca5a5;
+    --warn: #b45309; --warn-bg: #fffbeb; --warn-line: #fcd34d;
+    --text: #0f172a; --muted: #64748b; --line: #e2e8f0; --bg: #f1f5f9; --card: #fff;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #1f2937; background: #f6f7f9; }
-  header { padding: 28px 24px 16px; border-bottom: 1px solid var(--line); background: #fff; }
-  header h1 { margin: 0 0 4px; font-size: 24px; }
-  header p { margin: 0; color: var(--muted); }
-  main { max-width: 960px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
-  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
-  .banner { padding: 12px 16px; border-radius: 8px; background: #fff7e6; border: 1px solid #ffd591; color: #874d00; }
-  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-  button { padding: 10px 22px; border: 0; border-radius: 8px; background: #1f6feb; color: #fff; font-size: 15px; cursor: pointer; }
-  button:disabled { opacity: .6; cursor: wait; }
-  .status { margin: 12px 0 0; color: var(--muted); min-height: 1.5em; }
-  .status.error { color: var(--ng); }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; color: var(--text); background: var(--bg); }
   .hidden { display: none !important; }
-  .verdict { display: inline-block; padding: 6px 16px; border-radius: 999px; font-size: 22px; font-weight: 700; color: #fff; }
+
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 32px; height: 64px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark { width: 36px; height: 36px; border-radius: 10px; background: var(--primary); display: grid; place-items: center; color: #fff; }
+  .brand strong { display: block; font-size: 17px; line-height: 1.2; }
+  .brand span { display: block; font-size: 12px; color: var(--muted); }
+  .chip { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid; white-space: nowrap; }
+  .chip.ok { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-line); }
+  .chip.warn { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-line); }
+
+  main { max-width: 1400px; margin: 0 auto; padding: 24px 32px 48px; }
+  .banner { margin-bottom: 20px; padding: 12px 16px; border-radius: 10px; background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn); font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 24px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+  .card h2 { margin: 0 0 16px; font-size: 16px; }
+  .card h3 { margin: 0 0 12px; font-size: 15px; }
+
+  .workspace { display: grid; grid-template-columns: 320px 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } .topbar { padding: 0 16px; } main { padding: 16px; } }
+
+  .dropzone { border: 2px dashed #cbd5e1; border-radius: 12px; padding: 36px 8px; text-align: center; color: var(--muted); cursor: pointer; transition: border-color .15s, background .15s; }
+  .dropzone:hover, .dropzone.drag { border-color: var(--primary); background: #eff6ff; }
+  .dropzone svg { width: 44px; height: 44px; margin-bottom: 8px; }
+  .dz-title { margin: 0; color: var(--text); font-size: 15px; font-weight: 600; }
+  .dz-hint { margin: 6px 0 0; font-size: 13px; }
+  .file-info { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--line); font-size: 14px; }
+  .file-info strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-info span { color: var(--muted); font-size: 13px; }
+
+  .advanced { margin: 16px 0; border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; }
+  .advanced summary { padding: 12px 0; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--muted); }
+  .advanced label { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; padding: 4px 0 12px; }
+  .advanced input { width: 96px; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+
+  button.primary { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--primary); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+  button.primary:hover:not(:disabled) { background: var(--primary-dark); }
+  button.primary:disabled { background: #93c5fd; cursor: not-allowed; }
+  .status { margin: 12px 0 0; min-height: 1.5em; font-size: 14px; color: var(--muted); text-align: center; }
+  .status.error { color: var(--ng); }
+
+  .empty { min-height: 520px; display: grid; place-items: center; text-align: center; color: var(--muted); }
+  .empty svg { width: 56px; height: 56px; margin-bottom: 12px; color: #cbd5e1; }
+  .empty p { margin: 0; font-size: 15px; }
+  .empty small { display: block; margin-top: 6px; font-size: 13px; }
+
+  .progress { min-height: 520px; display: grid; place-items: center; text-align: center; color: var(--muted); font-size: 15px; }
+  .progress-box { width: 320px; max-width: 100%; margin: 0 auto 14px; height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .progress-bar { height: 100%; width: 0; border-radius: inherit; background: var(--primary); transition: width .3s; }
+  .progress-box.unknown { display: none; }
+  .spinner { width: 36px; height: 36px; margin: 0 auto 14px; border: 3px solid var(--line); border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .result-column { display: grid; gap: 20px; }
+  .verdict-card { border-left: 5px solid var(--line); }
+  .verdict-card.ok { border-left-color: var(--ok); }
+  .verdict-card.ng { border-left-color: var(--ng); }
+  .verdict { display: inline-block; padding: 5px 16px; border-radius: 999px; font-size: 22px; font-weight: 700; color: #fff; }
   .verdict.ok { background: var(--ok); }
   .verdict.ng { background: var(--ng); }
-  .stats { color: var(--muted); margin-top: 8px; }
-  video { width: 100%; max-height: 540px; margin-top: 16px; border-radius: 8px; background: #000; }
-  table { width: 100%; margin-top: 16px; border-collapse: collapse; }
+  #file-title { margin-top: 12px; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #meta { margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 20px; }
+  .tile { padding: 12px 14px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--line); }
+  .tile small { display: block; font-size: 12px; color: var(--muted); }
+  .tile b { display: block; margin-top: 4px; font-size: 17px; font-weight: 600; }
+
+  .detail { display: grid; gap: 16px; padding: 24px; }
+  video { display: block; width: 100%; height: auto; max-height: 720px; margin: 0 auto; border-radius: 10px; background: #000; }
+  .defect-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .defect-list .no-defect { grid-column: 1 / -1; }
+  .defect-item { display: grid; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); text-align: left; cursor: pointer; font: inherit; color: inherit; }
+  .defect-item:hover { border-color: var(--primary); }
+  .thumb { width: 100%; height: 120px; object-fit: contain; border-radius: 6px; background: #f1f5f9; border: 1px solid var(--line); }
+  .defect-head { display: flex; align-items: center; gap: 8px; }
+  .tag { padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .tag[data-class="scratch"] { color: #b45309; background: #fffbeb; }
+  .tag[data-class="damage"] { color: #dc2626; background: #fef2f2; }
+  .tag[data-class="missing_part"] { color: #6d28d9; background: #f5f3ff; }
+  .conf { font-size: 15px; font-weight: 600; }
+  .defect-time { margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .no-defect { padding: 24px; text-align: center; color: var(--muted); font-size: 14px; }
+
+  .history { margin-top: 24px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
-  th { color: var(--muted); font-weight: 600; font-size: 14px; }
-  td.jump { color: #1f6feb; text-decoration: underline; cursor: pointer; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  .pill { padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+  .pill.ok { color: var(--ok); background: var(--ok-bg); }
+  .pill.ng { color: var(--ng); background: var(--ng-bg); }
+  .link { color: var(--primary); cursor: pointer; background: none; border: 0; font: inherit; padding: 0; white-space: nowrap; }
+  .history td:nth-child(2) { min-width: 160px; }
 </style>
 </head>
 <body>
-<header>
-  <h1>VideoShow 视频缺陷检测</h1>
-  <p>上传商品视频，检测划痕、破损、缺件等外观缺陷</p>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><path d="M22 4 12 14l-3-3"/></svg>
+    </div>
+    <div><strong>VideoShow</strong><span>商品外观缺陷检测</span></div>
+  </div>
+  <div id="model-status" class="chip warn">正在检查模型…</div>
 </header>
+
 <main>
   <div id="model-warning" class="banner hidden"></div>
 
-  <form id="form" class="card">
-    <div class="row">
-      <input type="file" id="file" accept="video/*" required>
-      <button id="submit" type="submit">开始分析</button>
-    </div>
-    <p id="status" class="status"></p>
-  </form>
+  <div class="workspace">
+    <section class="card">
+      <h2>上传视频</h2>
+      <div id="dropzone" class="dropzone">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><path d="m12 4 0 12"/><path d="m6 10 6-6 6 6"/></svg>
+        <p class="dz-title">拖拽视频到此处，或点击选择文件</p>
+        <p class="dz-hint">支持 MP4、MOV、AVI、MKV、WebM</p>
+        <input type="file" id="file" accept="video/*" hidden>
+      </div>
+      <div id="file-info" class="file-info hidden"><strong id="file-name"></strong><span id="file-size"></span></div>
 
-  <section id="result" class="card hidden">
-    <span id="verdict" class="verdict"></span>
-    <div id="stats" class="stats"></div>
-    <video id="video" controls></video>
-    <table id="defects">
-      <thead>
-        <tr><th>缺陷类型</th><th>平均置信度</th><th>首次出现</th><th>最后出现</th><th>检出帧数</th></tr>
-      </thead>
-      <tbody></tbody>
+      <details class="advanced">
+        <summary>检测参数</summary>
+        <label>置信度阈值 <input type="number" id="conf" min="0.05" max="1" step="0.05"></label>
+        <label>确认帧数 <input type="number" id="min-hits" min="1" step="1"></label>
+      </details>
+
+      <button id="submit" class="primary" disabled>开始分析</button>
+      <p id="status" class="status"></p>
+    </section>
+
+    <section class="result-column">
+      <div id="empty" class="card empty">
+        <div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>
+          <p>分析结果将显示在这里</p>
+          <small>检测划痕、破损、缺件，并给出整段视频的合格判定</small>
+        </div>
+      </div>
+
+      <div id="progress" class="card progress hidden">
+        <div>
+          <div class="spinner"></div>
+          <div class="progress-box unknown" id="progress-box"><div class="progress-bar" id="progress-bar"></div></div>
+          <div id="progress-text">正在上传视频…</div>
+        </div>
+      </div>
+
+      <div id="result" class="hidden">
+        <div id="verdict-card" class="card verdict-card">
+          <span id="verdict" class="verdict"></span>
+          <div id="file-title"></div>
+          <div id="meta"></div>
+          <div class="tiles">
+            <div class="tile"><small>视频时长</small><b id="stat-duration">–</b></div>
+            <div class="tile"><small>分析帧数</small><b id="stat-frames">–</b></div>
+            <div class="tile"><small>缺陷数量</small><b id="stat-defects">–</b></div>
+            <div class="tile"><small>置信度 / 确认帧数</small><b id="stat-params">–</b></div>
+          </div>
+        </div>
+
+        <div class="card detail">
+          <video id="video" controls></video>
+          <h3>缺陷明细</h3>
+          <div id="defects" class="defect-list"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="card history">
+    <h2>历史记录</h2>
+    <table>
+      <thead><tr><th>分析时间</th><th>文件</th><th>判定</th><th>缺陷数量</th><th></th></tr></thead>
+      <tbody id="history"></tbody>
     </table>
   </section>
 </main>
+
 <script>
 const $ = (id) => document.getElementById(id);
 const LABELS = { scratch: "划痕", damage: "破损", missing_part: "缺件" };
-const seconds = (frame, fps) => (frame / fps).toFixed(1) + " 秒";
+const VIDEO_EXTS = /\.(mp4|mov|avi|mkv|webm|m4v)$/i;
 
-$("form").addEventListener("submit", async (event) => {
+const seconds = (frame, fps) => (frame / fps).toFixed(1) + " 秒";
+const duration = (frames, fps) => {
+  const total = Math.round(frames / fps);
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+};
+const classText = (counts) => Object.entries(counts).map(([k, v]) => `${LABELS[k] || k} ${v}`).join(" · ") || "无";
+
+function show(id) {
+  for (const name of ["empty", "progress", "result"]) $(name).classList.toggle("hidden", name !== id);
+}
+
+function showFile(file) {
+  if (!file) return;
+  if (!VIDEO_EXTS.test(file.name)) {
+    $("file").value = "";
+    alert("请选择视频文件（MP4、MOV、AVI、MKV、WebM）");
+    return;
+  }
+  $("file-name").textContent = file.name;
+  $("file-size").textContent = `${(file.size / 1048576).toFixed(1)} MB`;
+  $("file-info").classList.remove("hidden");
+  $("submit").disabled = false;
+}
+
+function showProgress(text, frame, frameCount) {
+  const known = frameCount > 0;
+  $("progress-box").classList.toggle("unknown", !known);
+  $("progress-bar").style.width = known ? `${Math.min(100, frame / frameCount * 100).toFixed(1)}%` : "0";
+  const count = frame ? ` · 已分析 ${frame}${known ? ` / ${frameCount}` : ""} 帧` : "";
+  $("progress-text").textContent = text + count;
+}
+
+// 上传后轮询任务状态，直到分析完成或失败
+async function waitForResult(resultId) {
+  while (true) {
+    const response = await fetch(`/api/results/${resultId}`);
+    if (!response.ok) throw new Error("查询分析进度失败");
+    const data = await response.json();
+    if (data.status === "done") return data;
+    if (data.status === "error") throw new Error(data.error);
+    showProgress(data.status === "pending" ? "排队等待分析…" : "正在分析…", data.frame, data.frame_count);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
+$("dropzone").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", (event) => showFile(event.target.files[0]));
+$("dropzone").addEventListener("dragover", (event) => { event.preventDefault(); $("dropzone").classList.add("drag"); });
+$("dropzone").addEventListener("dragleave", () => $("dropzone").classList.remove("drag"));
+$("dropzone").addEventListener("drop", (event) => {
   event.preventDefault();
+  $("dropzone").classList.remove("drag");
+  showFile(event.dataTransfer.files[0]);
+});
+
+$("submit").addEventListener("click", async () => {
   const file = $("file").files[0];
   if (!file) return;
 
   $("submit").disabled = true;
-  $("result").classList.add("hidden");
-  const status = $("status");
-  status.className = "status";
-  status.textContent = "正在分析，请勿关闭页面…";
+  $("status").className = "status";
+  $("status").textContent = "";
+  $("progress-text").textContent = "正在上传视频…";
+  $("progress-box").classList.add("unknown");
+  show("progress");
 
   const body = new FormData();
   body.append("file", file);
+  body.append("conf", $("conf").value);
+  body.append("min_hits", $("min-hits").value);
   try {
     const response = await fetch("/api/analyze", { method: "POST", body });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail);
-
-    const ok = data.verdict === "OK";
-    $("verdict").textContent = ok ? "合格" : "不合格";
-    $("verdict").className = "verdict " + (ok ? "ok" : "ng");
-    $("stats").textContent = `共 ${data.frame_count} 帧，分析 ${data.analyzed_frames} 帧，`
-      + `发现 ${data.defects.length} 处缺陷（${Object.entries(data.class_counts).map(([k, v]) => (LABELS[k] || k) + " " + v).join("，") || "无"}）`;
-    $("video").src = data.video_url;
-
-    const rows = $("defects").querySelector("tbody");
-    rows.innerHTML = "";
-    for (const d of data.defects) {
-      const row = document.createElement("tr");
-      row.innerHTML = `<td>${LABELS[d.cls_name] || d.cls_name}</td><td>${(d.confidence * 100).toFixed(1)}%</td>`
-        + `<td class="jump">${seconds(d.first_frame, data.fps)}</td><td>${seconds(d.last_frame, data.fps)}</td><td>${d.hits}</td>`;
-      row.querySelector(".jump").onclick = () => { $("video").currentTime = d.first_frame / data.fps; };
-      rows.appendChild(row);
-    }
-    $("result").classList.remove("hidden");
-    status.textContent = "分析完成";
+    const submitted = await response.json();
+    if (!response.ok) throw new Error(typeof submitted.detail === "string" ? submitted.detail : "提交的参数无效");
+    showProgress("排队等待分析…", 0, 0);
+    render(await waitForResult(submitted.result_id));
+    loadHistory();
   } catch (error) {
-    status.className = "status error";
-    status.textContent = "分析失败：" + error.message;
+    show("empty");
+    $("status").className = "status error";
+    $("status").textContent = "分析失败：" + error.message;
   } finally {
     $("submit").disabled = false;
   }
 });
 
-fetch("/api/health").then((r) => r.json()).then((health) => {
-  if (!health.model_ready) {
-    $("model-warning").textContent = "尚未配置检测模型，暂时无法分析。训练完成后将权重放到 " + health.model_path;
+function render(data) {
+  const ok = data.verdict === "OK";
+  $("verdict").textContent = ok ? "合格" : "不合格";
+  $("verdict").className = "verdict " + (ok ? "ok" : "ng");
+  $("verdict-card").className = "card verdict-card " + (ok ? "ok" : "ng");
+  $("file-title").textContent = data.filename;
+  $("meta").textContent = `${data.created_at.replace("T", " ")} · 模型 ${data.model}`;
+  $("stat-duration").textContent = duration(data.frame_count, data.fps);
+  $("stat-frames").textContent = `${data.analyzed_frames} / ${data.frame_count}`;
+  $("stat-defects").textContent = data.defects.length;
+  $("stat-params").textContent = `${data.conf} / ${data.min_hits}`;
+  const video = $("video");
+  // 按视频的宽高比设定宽度（最高 720 像素），使播放器与画面比例一致，不出现黑边
+  video.style.width = "";
+  video.addEventListener("loadedmetadata", () => {
+    video.style.width = `min(100%, ${Math.round(720 * video.videoWidth / video.videoHeight)}px)`;
+  }, { once: true });
+  video.src = data.video_url;
+
+  const list = $("defects");
+  list.innerHTML = "";
+  if (!data.defects.length) {
+    list.innerHTML = '<div class="no-defect">未发现缺陷</div>';
+  }
+  data.defects.forEach((d, index) => {
+    const evidence = d.evidence ? `/results/${data.result_id}/${d.evidence}` : "";
+    const item = document.createElement("button");
+    item.className = "defect-item";
+    item.innerHTML = evidence
+      ? `<img class="thumb" src="${evidence}" alt="缺陷证据">`
+      : '<div class="thumb"></div>';
+    const body = document.createElement("div");
+    body.innerHTML = `<div class="defect-head"><span class="tag" data-class="${d.cls_name}">${LABELS[d.cls_name] || d.cls_name}</span>`
+      + `<span class="conf">${(d.confidence * 100).toFixed(1)}%</span></div>`
+      + `<div class="defect-time">${seconds(d.first_frame, data.fps)} – ${seconds(d.last_frame, data.fps)} · 检出 ${d.hits} 帧</div>`;
+    item.appendChild(body);
+    item.onclick = () => { $("video").currentTime = d.first_frame / data.fps; };
+    list.appendChild(item);
+  });
+  show("result");
+}
+
+async function loadHistory() {
+  const rows = $("history");
+  rows.innerHTML = "";
+  for (const r of await (await fetch("/api/results")).json()) {
+    const row = document.createElement("tr");
+    // 文件名来自上传者，统一用 textContent 写入，避免被当作 HTML 解析
+    [r.created_at.replace("T", " "), r.filename, "", classText(r.class_counts), ""].forEach((text) => {
+      const cell = document.createElement("td");
+      cell.textContent = text;
+      row.appendChild(cell);
+    });
+    const verdict = document.createElement("span");
+    verdict.className = `pill ${r.verdict.toLowerCase()}`;
+    verdict.textContent = r.verdict === "OK" ? "合格" : "不合格";
+    row.children[2].appendChild(verdict);
+    const button = document.createElement("button");
+    button.className = "link";
+    button.textContent = "查看";
+    row.children[4].appendChild(button);
+    button.onclick = async () => {
+      const data = await (await fetch(`/api/results/${r.result_id}`)).json();
+      render(data);
+      $("verdict-card").scrollIntoView({ behavior: "smooth" });
+    };
+    rows.appendChild(row);
+  }
+  if (!rows.children.length) rows.innerHTML = '<tr><td colspan="5" class="no-defect">还没有分析记录</td></tr>';
+}
+
+fetch("/api/health").then((r) => r.json()).then((h) => {
+  const chip = $("model-status");
+  if (h.model_ready) {
+    chip.className = "chip ok";
+    chip.textContent = `模型就绪 · ${h.model_path}`;
+  } else {
+    chip.className = "chip warn";
+    chip.textContent = "未配置模型";
+    $("model-warning").textContent = `尚未配置检测模型，暂时无法分析。训练完成后将权重放到 ${h.model_path}`;
     $("model-warning").classList.remove("hidden");
   }
+  $("conf").value = h.conf;
+  $("min-hits").value = h.min_hits;
 });
+loadHistory();
 </script>
 </body>
 </html>
