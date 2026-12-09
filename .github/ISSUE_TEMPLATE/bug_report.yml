@@ -1,0 +1,70 @@
+name: 缺陷报告
+description: 报告 VideoShow 的问题。English reports are welcome.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: 感谢你的反馈。请尽量填写下面的信息，信息越完整，问题越容易定位。
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 提交或安装的版本，例如 `git log -1` 的提交号，或 `pip show videoshow` 显示的版本。
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: 运行环境
+      options:
+        - 网页上传
+        - HTTP 接口
+        - 命令行
+        - 训练或数据准备脚本
+        - 安装或部署
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 发生了什么，你期望的结果是什么。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 启动服务 `uvicorn videoshow.app:app`
+        2. 上传视频
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图
+      description: 终端的完整报错信息，或者页面截图。请检查其中是否包含不应公开的信息。
+      render: shell
+
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息
+      description: 操作系统、Python 版本、是否使用显卡、模型和数据的大致情况。
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 检查
+      options:
+        - label: 我已经搜索过已有的 issue，没有重复的报告。
+          required: true
+        - label: 数据是我的真实数据时，我没有直接上传，只描述了数据的特点。
+          required: false

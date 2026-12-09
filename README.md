@@ -10,17 +10,22 @@
   [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://astral.sh/ruff)
   [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
   [![GitHub stars](https://img.shields.io/github/stars/showx/videoshow?style=flat)](https://github.com/showx/videoshow/stargazers)
+  [![Last commit](https://img.shields.io/github/last-commit/showx/videoshow)](https://github.com/showx/videoshow/commits/master)
 
   <p>
     <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="#训练模型">训练模型</a> · <a href="#接口">HTTP 接口</a> · <a href="#docker-部署">Docker 部署</a>
   </p>
 </div>
 
-![VideoShow 分析结果界面](docs/images/screenshot-result.png)
+<p align="center"><img src="docs/images/demo.gif" alt="VideoShow 逐帧检测并跟踪缺陷的演示动图" width="640"></p>
 
-<p align="center"><sub>截图中的视频和检测模型是演示用的合成数据，仅用于展示界面。</sub></p>
+<p align="center"><sub>动图使用仓库自带的示例视频和示例模型，两者都是合成的演示数据，仅用于展示检测和跟踪的效果。</sub></p>
 
-> **项目状态**：项目处于早期阶段。数据、训练、视频分析和网页上传的流程已经可以运行，但仓库中还没有用真实数据训练出的模型，需要按照[训练模型](#训练模型)自行准备数据并训练。
+> **项目状态**：项目处于早期阶段。数据、训练、视频分析和网页上传的流程已经可以运行，但仓库中还没有用真实数据训练出的模型，需要按照[训练模型](#训练模型)自行准备数据并训练。仓库中的示例模型只用于熟悉流程，见[立即体验](#立即体验)。
+
+| 快速了解 | 使用 | 参与 |
+|---|---|---|
+| [工作方式](#工作方式) · [界面预览](#界面预览) | [安装](#安装) · [训练模型](#训练模型) · [网页上传](#网页上传) · [HTTP 接口](#接口) | [开发与贡献](#开发与贡献) · [常见问题](#常见问题) |
 
 ## 目录
 
@@ -28,11 +33,16 @@
 |---|---|
 | [特性](#特性) | [工作方式](#工作方式) |
 | [界面预览](#界面预览) | [环境要求](#环境要求) |
-| [安装](#安装) | [快速开始](#快速开始) |
+| [安装](#安装) | [快速开始](#快速开始) · [立即体验](#立即体验) |
 | [训练模型](#训练模型) | [视频分析](#视频分析) |
+| [网页上传](#网页上传) | [接口](#接口) |
+| [命令行](#命令行) | [配置](#配置) |
 | [Docker 部署](#docker-部署) | [使用限制](#使用限制) |
 | [常见问题](#常见问题) | [开发与贡献](#开发与贡献) |
-| [项目结构](#项目结构) | [许可证](#许可证) |
+| [项目结构](#项目结构) | [致谢](#致谢) |
+| [许可证](#许可证) | |
+
+## 特性
 
 ## 特性
 
@@ -69,7 +79,7 @@ flowchart LR
 
 ## 界面预览
 
-截图中的视频和检测模型是演示用的合成数据，仅用于展示界面。
+截图使用仓库自带的示例视频和示例模型，两者都是合成的演示数据，仅用于展示界面。
 
 **上传视频**：拖入或选择视频，点击“开始分析”。
 
@@ -78,6 +88,10 @@ flowchart LR
 **合格 OK**：没有确认的缺陷。
 
 ![合格的检测结果](docs/images/screenshot-ok.png)
+
+**不合格 NG**：检出并确认了缺陷。点击缺陷明细中的任意一项，视频会跳转到对应的画面。
+
+![不合格的检测结果](docs/images/screenshot-result.png)
 
 **接口文档**：启动服务后访问 `/docs`，可以直接在页面上调用接口。
 
@@ -116,7 +130,33 @@ python -c "import torch; print(torch.cuda.is_available())"
 
 ## 快速开始
 
-需要先准备一个训练好的模型，默认路径是 `models/best.pt`。如果还没有模型，请先完成[训练模型](#训练模型)中的步骤。
+### 立即体验
+
+仓库自带一个示例模型 `examples/sample.pt` 和两段示例视频，不需要准备数据和训练，安装完成后就可以运行完整流程：
+
+```bash
+videoshow-predict --model examples/sample.pt --source examples/demo-ng.mp4 --out outputs/demo
+```
+
+命令执行完后，`outputs/demo/` 中有两类结果：
+
+- `demo-ng.mp4`：带标注框的视频。
+- `demo-ng.json`：合格判定，以及每处缺陷的类别、置信度、出现时间等，字段与接口返回结果中的 `verdict`、`defects` 相同。
+
+把 `--source` 换成 `examples/demo-ok.mp4`，可以查看没有缺陷的视频，判定结果为合格（OK）。
+
+要在网页中体验，把示例模型复制为默认模型后启动服务，然后上传示例视频：
+
+```bash
+cp examples/sample.pt models/best.pt    # Windows: copy examples\sample.pt models\best.pt
+uvicorn videoshow.app:app
+```
+
+> 示例模型是在合成的演示数据上训练的，只能识别示例视频中的缺陷，不能用于实际检测。
+
+### 正式使用
+
+实际检测需要用自己的数据训练模型，步骤见[训练模型](#训练模型)。训练好的权重默认放在 `models/best.pt`。
 
 ```bash
 uvicorn videoshow.app:app
@@ -130,13 +170,31 @@ uvicorn videoshow.app:app
 videoshow-predict --model models/best.pt --source <图片、视频或目录> --out outputs/predict
 ```
 
+三种使用方式的区别：
+
+| 方式 | 输入 | 输出 | 适用场景 |
+|---|---|---|---|
+| [网页上传](#网页上传) | 单个视频 | 合格判定、带标注框的视频、缺陷明细和证据截图，以及最近的分析记录 | 在浏览器中逐个检查视频，复核检测结果 |
+| [HTTP 接口](#接口) | 通过 `POST /api/analyze` 上传的视频 | JSON 格式的判定结果和缺陷列表；标注视频和证据截图通过 URL 获取 | 对接产线系统或质检平台 |
+| [命令行](#命令行) | 图片、视频或目录 | 带标注框的图片或视频，视频另有 JSON 结果文件 | 批量离线检测，或为新的图片生成初始标注 |
+
 ## 训练模型
 
 训练的整体流程如下，每一步对应一个小节：
 
-```text
-拍摄视频 → 抽取画面 → 标注 → 检查标注 → 划分数据集 → 训练 → 评估
+```mermaid
+flowchart LR
+    A[拍摄视频] --> B[抽取画面<br>extract_frames.py]
+    B --> C[标注<br>数据标注工具]
+    C --> D[检查标注<br>check_labels.py]
+    D --> E[划分数据集<br>split_dataset.py]
+    E --> F[训练<br>videoshow-train]
+    F --> G[评估<br>videoshow-evaluate]
+    G -. 补充数据后重新训练 .-> A
+    F -. 用初始模型生成标注初稿 .-> C
 ```
+
+虚线表示可选的循环：评估发现漏检时补充数据再训练；有了初始模型后，可以用它为新的图片生成标注初稿，见[标注](#标注)。
 
 所有命令都在项目根目录下执行，数据默认放在 `data/` 目录下。该目录下的内容不会提交到 Git。
 
@@ -426,7 +484,7 @@ docker run -d --name videoshow -p 8000:8000 \
 
 **网页提示“未配置模型”，或者接口返回 `503`**
 
-没有在配置的路径下找到模型文件。请先[训练模型](#训练模型)，并把权重复制为 `models/best.pt`。也可以修改 [configs/app.yaml](configs/app.yaml) 中的 `model`，指向已有的权重文件。
+没有在配置的路径下找到模型文件。请先[训练模型](#训练模型)，并把权重复制为 `models/best.pt`。只想先熟悉流程时，可以按照[立即体验](#立即体验)使用示例模型。也可以修改 [configs/app.yaml](configs/app.yaml) 中的 `model`，指向已有的权重文件。
 
 **`torch.cuda.is_available()` 返回 `False`**
 
@@ -479,11 +537,15 @@ videoshow/
 │   ├── evaluate.py         评估入口，输出各类别的漏检率和误检率
 │   ├── predict.py          推理入口
 │   ├── app.py              网页后端接口
-│   └── static/index.html   网页界面
+│   └── static/             网页界面和图标
 ├── tests/                  单元测试
-├── docs/images/            README 中使用的 Logo 和截图
+├── docs/images/            README 中使用的 Logo、截图和演示动图
+├── examples/               示例模型和示例视频（合成数据）
 ├── Dockerfile              网页服务的 Docker 镜像
-├── .github/workflows/ci.yml  CI：在 Python 3.11 和 3.12 上执行 lint 和测试
+├── .github/
+│   ├── workflows/ci.yml    CI：在 Python 3.11 和 3.12 上执行 lint 和测试
+│   ├── ISSUE_TEMPLATE/     Issue 模板
+│   └── PULL_REQUEST_TEMPLATE.md  PR 模板
 └── CHANGELOG.md            更新日志
 ```
 
@@ -495,6 +557,16 @@ videoshow/
 | `videoshow-evaluate` | 评估模型 |
 | `videoshow-predict` | 对图片、视频或目录进行检测 |
 
+## 致谢
+
+项目建立在以下开源项目之上：
+
+- [Ultralytics YOLO](https://github.com/ultralytics/ultralytics)：YOLO11 检测模型和 ByteTrack 跟踪器的实现。
+- [ByteTrack](https://github.com/ifzhang/ByteTrack)：多目标跟踪算法。
+- [FastAPI](https://github.com/fastapi/fastapi)：网页后端框架。
+- [X-AnyLabeling](https://github.com/CVHub520/X-AnyLabeling)：标注工具。
+- [Ruff](https://github.com/astral-sh/ruff)：代码检查和格式化工具。
+
 ## 许可证
 
-[MIT](LICENSE)
+本项目采用 [MIT 许可证](LICENSE)。依赖的 Ultralytics YOLO 采用 AGPL-3.0 或商业许可证，商用前请确认满足其许可条款。

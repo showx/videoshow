@@ -15,6 +15,10 @@
 - CI：在 Python 3.11 和 3.12 上检查代码格式，并执行 lint 和测试。
 - Docker 镜像，用于部署网页服务。
 - 上传视频的大小上限 `max_upload_mb`（默认 500 MB），超过时接口返回 `413`。
+- README 中的演示动图、训练流程图和三种使用方式的对比。
+- 网页图标，以及 Issue 模板和 Pull Request 模板。
+- 社交预览图 `docs/images/social-preview.png`。
+- 示例模型和示例视频（`examples/`），在合成数据上制作，不需要训练即可体验完整流程。示例模型不能用于实际检测。
 
 ### Changed
 

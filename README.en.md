@@ -10,17 +10,22 @@
   [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
   [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
   [![GitHub stars](https://img.shields.io/github/stars/showx/videoshow?style=flat)](https://github.com/showx/videoshow/stargazers)
+  [![Last commit](https://img.shields.io/github/last-commit/showx/videoshow)](https://github.com/showx/videoshow/commits/master)
 
   <p>
     <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="#training-a-model">Training</a> · <a href="#api">HTTP API</a> · <a href="#docker-deployment">Docker</a>
   </p>
 </div>
 
-![The VideoShow web app showing the result of an analysis](docs/images/screenshot-result.png)
+<p align="center"><img src="docs/images/demo.gif" alt="Animated demo of VideoShow detecting and tracking defects" width="640"></p>
 
-<p align="center"><sub>The video and the detection model in the screenshots are synthetic data made for this demo. They only show the interface.</sub></p>
+<p align="center"><sub>The animation uses the sample video and sample model from this repository. Both are synthetic data made for this demo. They only show how detection and tracking work.</sub></p>
 
-> **Project status**: This project is at an early stage. The pipeline for data preparation, training, video analysis, and web-based upload works end to end, but the repository does not include a model trained on real data. You need to prepare your own data and train a model as described in [Training a model](#training-a-model).
+> **Project status**: This project is at an early stage. The pipeline for data preparation, training, video analysis, and web-based upload works end to end, but the repository does not include a model trained on real data. You need to prepare your own data and train a model as described in [Training a model](#training-a-model). The sample model in the repository is only for trying out the workflow. See [Try it now](#try-it-now).
+
+| Learn | Use | Contribute |
+|---|---|---|
+| [How it works](#how-it-works) · [Screenshots](#screenshots) | [Installation](#installation) · [Training a model](#training-a-model) · [Web app](#web-app) · [HTTP API](#api) | [Development and contributing](#development-and-contributing) · [FAQ](#faq) |
 
 ## Contents
 
@@ -28,11 +33,16 @@
 |---|---|
 | [Features](#features) | [How it works](#how-it-works) |
 | [Screenshots](#screenshots) | [Requirements](#requirements) |
-| [Installation](#installation) | [Quick start](#quick-start) |
+| [Installation](#installation) | [Quick start](#quick-start) · [Try it now](#try-it-now) |
 | [Training a model](#training-a-model) | [Analyzing videos](#analyzing-videos) |
+| [Web app](#web-app) | [API](#api) |
+| [Command line](#command-line) | [Configuration](#configuration) |
 | [Docker deployment](#docker-deployment) | [Limitations](#limitations) |
 | [FAQ](#faq) | [Development and contributing](#development-and-contributing) |
-| [Project layout](#project-layout) | [License](#license) |
+| [Project layout](#project-layout) | [Acknowledgements](#acknowledgements) |
+| [License](#license) | |
+
+## Features
 
 ## Features
 
@@ -69,7 +79,7 @@ The defect classes are defined in [configs/data.yaml](configs/data.yaml):
 
 ## Screenshots
 
-The video and the detection model in the screenshots are synthetic data made for this demo. They only show the interface.
+The screenshots use the sample video and sample model from this repository. Both are synthetic data made for this demo. They only show the interface.
 
 **Upload a video**: drop in or select a video and click "开始分析" (Start analysis).
 
@@ -78,6 +88,10 @@ The video and the detection model in the screenshots are synthetic data made for
 **Pass OK**: no defect is confirmed.
 
 ![The result of an analysis without defects](docs/images/screenshot-ok.png)
+
+**Fail NG**: at least one defect is confirmed. Click an item in the defect list to jump to the corresponding frame in the video.
+
+![The result of an analysis with defects](docs/images/screenshot-result.png)
 
 **API documentation**: open `/docs` after starting the service to call the API from the page.
 
@@ -117,7 +131,33 @@ python -c "import torch; print(torch.cuda.is_available())"
 
 ## Quick start
 
-You need a trained model. The default path is `models/best.pt`. If you do not have one yet, complete the steps in [Training a model](#training-a-model) first.
+### Try it now
+
+The repository ships with a sample model, `examples/sample.pt`, and two sample videos. You can run the full pipeline without preparing data or training:
+
+```bash
+videoshow-predict --model examples/sample.pt --source examples/demo-ng.mp4 --out outputs/demo
+```
+
+Once the command finishes, `outputs/demo/` contains:
+
+- `demo-ng.mp4`: the video with bounding boxes.
+- `demo-ng.json`: the verdict and, for each defect, its class, confidence, time range, and other fields. These are the same fields as `verdict` and `defects` in the API result.
+
+Set `--source` to `examples/demo-ok.mp4` to see the result for a video without defects, which is a pass (OK).
+
+To try it in the web app, copy the sample model to the default path, start the service, and upload a sample video:
+
+```bash
+cp examples/sample.pt models/best.pt
+uvicorn videoshow.app:app
+```
+
+> The sample model was trained on synthetic demo data. It only detects the defects in the sample videos and must not be used for real inspection.
+
+### Using your own model
+
+Real inspection needs a model trained on your own data. See [Training a model](#training-a-model). By default the trained weights go to `models/best.pt`.
 
 ```bash
 uvicorn videoshow.app:app
@@ -131,13 +171,31 @@ To analyze local images or videos without the web app, use the command line:
 videoshow-predict --model models/best.pt --source <image, video, or directory> --out outputs/predict
 ```
 
+The three ways to use VideoShow:
+
+| Way | Input | Output | Typical use |
+|---|---|---|---|
+| [Web app](#web-app) | One video | Verdict, video with bounding boxes, defect details with evidence crops, and a list of recent results | Checking videos one by one in a browser and reviewing the results |
+| [HTTP API](#api) | A video uploaded through `POST /api/analyze` | Verdict and defect list as JSON. The annotated video and evidence crops are available through URLs | Integrating with a production line or a quality inspection platform |
+| [Command line](#command-line) | Images, videos, or a directory | Annotated images or videos. Videos also produce a JSON result file | Offline batch processing, or producing draft labels for new images |
+
 ## Training a model
 
 These are the steps of the training workflow. Each step has its own section below.
 
-```text
-Record videos -> Extract frames -> Annotate -> Check labels -> Split dataset -> Train -> Evaluate
+```mermaid
+flowchart LR
+    A[Record videos] --> B[Extract frames<br>extract_frames.py]
+    B --> C[Annotate<br>annotation tool]
+    C --> D[Check labels<br>check_labels.py]
+    D --> E[Split dataset<br>split_dataset.py]
+    E --> F[Train<br>videoshow-train]
+    F --> G[Evaluate<br>videoshow-evaluate]
+    G -. Add data and train again .-> A
+    F -. Draft labels from the initial model .-> C
 ```
+
+The dotted arrows are optional loops: when the evaluation shows misses, record more data and train again. Once you have an initial model, you can use it to produce draft labels for new images. See [Annotate](#annotate).
 
 Run all commands from the project root. By default the data goes into the `data/` directory. Nothing in that directory is committed to Git.
 
@@ -427,7 +485,7 @@ By default the image runs inference on the CPU. To use a GPU, switch to the CUDA
 
 **The web app shows that no model is configured, or the API returns `503`**
 
-No model file was found at the configured path. [Train a model](#training-a-model) and copy the weights to `models/best.pt`. You can also change `model` in [configs/app.yaml](configs/app.yaml) to point to an existing weights file.
+No model file was found at the configured path. [Train a model](#training-a-model) and copy the weights to `models/best.pt`. You can also change `model` in [configs/app.yaml](configs/app.yaml) to point to an existing weights file. To try the workflow first, use the sample model as described in [Try it now](#try-it-now).
 
 **`torch.cuda.is_available()` returns `False`**
 
@@ -480,11 +538,15 @@ videoshow/
 │   ├── evaluate.py         Evaluation entry point: miss rate and false alarm rate per class
 │   ├── predict.py          Inference entry point
 │   ├── app.py              Web API
-│   └── static/index.html   Web interface
+│   └── static/             Web interface and icons
 ├── tests/                  Unit tests
-├── docs/images/            Logo and screenshots used in the README
+├── docs/images/            Logo, screenshots, and demo animation used in the README
+├── examples/               Sample model and sample videos (synthetic data)
 ├── Dockerfile              Docker image of the web service
-├── .github/workflows/ci.yml  CI: lint and tests on Python 3.11 and 3.12
+├── .github/
+│   ├── workflows/ci.yml    CI: lint and tests on Python 3.11 and 3.12
+│   ├── ISSUE_TEMPLATE/     Issue templates
+│   └── PULL_REQUEST_TEMPLATE.md  Pull request template
 └── CHANGELOG.md            Changelog (中文)
 ```
 
@@ -496,6 +558,16 @@ After installation, these command line tools are available:
 | `videoshow-evaluate` | Evaluate a model |
 | `videoshow-predict` | Detect defects in images, videos, or directories |
 
+## Acknowledgements
+
+VideoShow builds on these open source projects:
+
+- [Ultralytics YOLO](https://github.com/ultralytics/ultralytics): the YOLO11 detection model and the ByteTrack tracker.
+- [ByteTrack](https://github.com/ifzhang/ByteTrack): the multi-object tracking algorithm.
+- [FastAPI](https://github.com/fastapi/fastapi): the web framework.
+- [X-AnyLabeling](https://github.com/CVHub520/X-AnyLabeling): the annotation tool.
+- [Ruff](https://github.com/astral-sh/ruff): linting and formatting.
+
 ## License
 
-[MIT](LICENSE)
+This project is released under the [MIT License](LICENSE). The Ultralytics YOLO dependency is licensed under AGPL-3.0 or a commercial license. Make sure you meet its license terms before commercial use.

@@ -12,8 +12,10 @@ classifiers = [
     "Intended Audience :: Manufacturing",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Scientific/Engineering :: Image Recognition",
+    "Topic :: Scientific/Engineering :: Image Processing",
 ]
 dependencies = [
     "ultralytics>=8.4",
@@ -27,7 +29,9 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/showx/videoshow"
+Documentation = "https://github.com/showx/videoshow#readme"
 Issues = "https://github.com/showx/videoshow/issues"
+Changelog = "https://github.com/showx/videoshow/blob/master/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.9"]
