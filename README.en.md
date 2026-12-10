@@ -29,20 +29,18 @@
 
 ## Contents
 
-| | |
+| Learn and get started | Details and reference |
 |---|---|
-| [Features](#features) | [How it works](#how-it-works) |
-| [Screenshots](#screenshots) | [Requirements](#requirements) |
-| [Installation](#installation) | [Quick start](#quick-start) · [Try it now](#try-it-now) |
-| [Training a model](#training-a-model) | [Analyzing videos](#analyzing-videos) |
-| [Web app](#web-app) | [API](#api) |
-| [Command line](#command-line) | [Configuration](#configuration) |
-| [Docker deployment](#docker-deployment) | [Limitations](#limitations) |
-| [FAQ](#faq) | [Development and contributing](#development-and-contributing) |
-| [Project layout](#project-layout) | [Acknowledgements](#acknowledgements) |
-| [License](#license) | |
-
-## Features
+| [Features](#features) | [Web app](#web-app) |
+| [How it works](#how-it-works) | [API](#api) |
+| [Screenshots](#screenshots) | [Command line](#command-line) |
+| [Requirements](#requirements) | [Configuration](#configuration) |
+| [Installation](#installation) | [Docker deployment](#docker-deployment) |
+| [Quick start](#quick-start) · [Try it now](#try-it-now) | [Limitations](#limitations) |
+| [Training a model](#training-a-model) | [FAQ](#faq) |
+| [Analyzing videos](#analyzing-videos) | [Development and contributing](#development-and-contributing) |
+| [Project layout](#project-layout) | [License](#license) |
+| [Acknowledgements](#acknowledgements) | [Changelog](CHANGELOG.md) |
 
 ## Features
 
