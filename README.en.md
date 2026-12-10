@@ -13,7 +13,7 @@
   [![Last commit](https://img.shields.io/github/last-commit/showx/videoshow)](https://github.com/showx/videoshow/commits/master)
 
   <p>
-    <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="#training-a-model">Training</a> · <a href="#api">HTTP API</a> · <a href="#docker-deployment">Docker</a>
+    <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="#try-it-now">Try it now</a> · <a href="#training-a-model">Training</a> · <a href="#api">HTTP API</a> · <a href="#docker-deployment">Docker</a>
   </p>
 </div>
 
@@ -464,6 +464,17 @@ docker run -d --name videoshow -p 8000:8000 \
 ```
 
 Then open http://127.0.0.1:8000 .
+
+To try the service first, mount the [sample model](#try-it-now) as the default model:
+
+```bash
+mkdir models && cp examples/sample.pt models/best.pt
+
+docker run -d --name videoshow -p 8000:8000 \
+     -v "$(pwd)/models:/app/models:ro" \
+     -v videoshow-outputs:/app/outputs \
+     videoshow
+```
 
 | Mount point | Description |
 |---|---|

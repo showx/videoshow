@@ -1,0 +1,7 @@
+# 统一换行符，避免不同系统上的检出结果影响 Docker 构建和脚本运行
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.pt binary

@@ -13,7 +13,7 @@
   [![Last commit](https://img.shields.io/github/last-commit/showx/videoshow)](https://github.com/showx/videoshow/commits/master)
 
   <p>
-    <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="#训练模型">训练模型</a> · <a href="#接口">HTTP 接口</a> · <a href="#docker-部署">Docker 部署</a>
+    <a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="#立即体验">立即体验</a> · <a href="#训练模型">训练模型</a> · <a href="#接口">HTTP 接口</a> · <a href="#docker-部署">Docker 部署</a>
   </p>
 </div>
 
@@ -463,6 +463,17 @@ docker run -d --name videoshow -p 8000:8000 \
 ```
 
 启动后访问 http://127.0.0.1:8000 。
+
+只想先体验时，可以把[示例模型](#立即体验)作为默认模型挂载进容器：
+
+```bash
+mkdir models && cp examples/sample.pt models/best.pt
+
+docker run -d --name videoshow -p 8000:8000 \
+     -v "$(pwd)/models:/app/models:ro" \
+     -v videoshow-outputs:/app/outputs \
+     videoshow
+```
 
 | 挂载点 | 说明 |
 |---|---|
